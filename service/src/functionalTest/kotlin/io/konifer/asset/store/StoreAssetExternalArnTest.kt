@@ -76,7 +76,6 @@ class StoreAssetExternalArnTest : BaseFlociTestContainersTest() {
                         .body
 
                 storedAsset.source shouldBe AssetSource.ARN
-                storedAsset.sourceUrl shouldBe arn
                 storedAsset.externalSourceAddress shouldBe arn
                 storedAsset.alt shouldBe "asset supplied by ARN"
                 storedAsset.variants

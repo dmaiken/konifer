@@ -1,6 +1,8 @@
 package io.konifer.infrastructure.datastore
 
 import com.github.f4b6a3.uuid.UuidCreator
+import io.konifer.common.http.AssetSourceRequest
+import io.konifer.common.http.HttpSource
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
 import io.konifer.domain.asset.Asset
@@ -46,8 +48,15 @@ fun createPendingAsset(
     objectStoreBucket: String = "bucket",
     objectStoreKey: String = "${UuidCreator.getRandomBasedFast()}${attributes.format.extension}",
     lqips: LQIPs = LQIPs.NONE,
-): Asset.Pending =
-    Asset.New
+): Asset.Pending {
+    val source =
+        url?.let {
+            AssetSourceRequest(
+                http = HttpSource(url),
+            )
+        } ?: AssetSourceRequest()
+
+    return Asset.New
         .fromHttpRequest(
             path = AssetPath(path),
             request =
@@ -55,7 +64,7 @@ fun createPendingAsset(
                     alt = alt,
                     labels = labels,
                     tags = tags,
-                    url = url,
+                    source = source,
                 ),
         ).let {
             it.markPending(
@@ -70,6 +79,7 @@ fun createPendingAsset(
                 additionalLabels = AssetLabels.empty,
             )
         }
+}
 
 fun createPendingVariant(
     assetId: AssetId,

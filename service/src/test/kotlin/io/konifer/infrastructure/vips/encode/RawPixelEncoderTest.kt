@@ -18,7 +18,7 @@ import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_INTERPRETATION
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -364,7 +364,7 @@ class RawPixelEncoderTest {
     ): ByteArray =
         coroutineScope {
             val output = ByteChannel(autoFlush = true)
-            val bytes = async(Dispatchers.IO) { output.readRemaining().readByteArray() }
+            val bytes = async(Dispatchers.IO) { output.readBuffer().readByteArray() }
             try {
                 RawPixelEncoder.writeToStream(arena, source, transformation, output)
                 output.close()

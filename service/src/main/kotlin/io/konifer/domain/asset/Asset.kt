@@ -49,7 +49,7 @@ sealed interface Asset {
                 request: StoreAssetRequest,
             ): New {
                 val now = Instant.now()
-                val url = request.source.http.url ?: request.url
+                val url = request.source.http.url
                 val source =
                     when {
                         url != null -> AssetSource.URL

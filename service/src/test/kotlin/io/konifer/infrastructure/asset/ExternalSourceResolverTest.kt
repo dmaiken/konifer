@@ -22,35 +22,9 @@ class ExternalSourceResolverTest {
                     AssetSourceRequest(
                         http = HttpSource(url = "https://assets.example/images/../asset.png"),
                     ),
-                deprecatedUrl = null,
             )
 
         reference shouldBe ExternalContentReference.Url(URI.create("https://assets.example/asset.png"))
-    }
-
-    @Test
-    fun `uses the deprecated URL when the HTTP source URL is absent`() {
-        val reference =
-            ExternalSourceResolver.resolve(
-                source = AssetSourceRequest(),
-                deprecatedUrl = "https://assets.example/asset.png",
-            )
-
-        reference shouldBe ExternalContentReference.Url(URI.create("https://assets.example/asset.png"))
-    }
-
-    @Test
-    fun `the HTTP source URL takes precedence over the deprecated URL`() {
-        val reference =
-            ExternalSourceResolver.resolve(
-                source =
-                    AssetSourceRequest(
-                        http = HttpSource(url = "https://assets.example/current.png"),
-                    ),
-                deprecatedUrl = "https://assets.example/deprecated.png",
-            )
-
-        reference shouldBe ExternalContentReference.Url(URI.create("https://assets.example/current.png"))
     }
 
     @Test
@@ -61,7 +35,6 @@ class ExternalSourceResolverTest {
                     AssetSourceRequest(
                         s3 = S3Source(arn = "arn:aws:s3:::asset-sources/images/2026/asset.png"),
                     ),
-                deprecatedUrl = null,
             )
 
         reference shouldBe
@@ -77,7 +50,6 @@ class ExternalSourceResolverTest {
             shouldThrow<InvalidRequestException> {
                 ExternalSourceResolver.resolve(
                     source = AssetSourceRequest(),
-                    deprecatedUrl = null,
                 )
             }
 
@@ -94,7 +66,6 @@ class ExternalSourceResolverTest {
                             http = HttpSource(url = "https://assets.example/asset.png"),
                             s3 = S3Source(arn = "arn:aws:s3:::asset-sources/asset.png"),
                         ),
-                    deprecatedUrl = null,
                 )
             }
 
@@ -107,7 +78,6 @@ class ExternalSourceResolverTest {
             shouldThrow<InvalidAssetSourceException> {
                 ExternalSourceResolver.resolve(
                     source = AssetSourceRequest(http = HttpSource(url = "https://[invalid")),
-                    deprecatedUrl = null,
                 )
             }
 
@@ -126,7 +96,6 @@ class ExternalSourceResolverTest {
             shouldThrow<InvalidAssetSourceException> {
                 ExternalSourceResolver.resolve(
                     source = AssetSourceRequest(s3 = S3Source(arn = arn)),
-                    deprecatedUrl = null,
                 )
             }
 
@@ -146,7 +115,6 @@ class ExternalSourceResolverTest {
             shouldThrow<InvalidAssetSourceException> {
                 ExternalSourceResolver.resolve(
                     source = AssetSourceRequest(s3 = S3Source(arn = arn)),
-                    deprecatedUrl = null,
                 )
             }
 
@@ -165,7 +133,6 @@ class ExternalSourceResolverTest {
             shouldThrow<InvalidAssetSourceException> {
                 ExternalSourceResolver.resolve(
                     source = AssetSourceRequest(s3 = S3Source(arn = arn)),
-                    deprecatedUrl = null,
                 )
             }
 

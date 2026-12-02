@@ -8,14 +8,11 @@ import software.amazon.awssdk.arns.Arn
 import java.net.URI
 
 object ExternalSourceResolver {
-    fun resolve(
-        source: AssetSourceRequest,
-        deprecatedUrl: String?,
-    ): ExternalContentReference {
-        if (source.http.url == null && source.s3.arn == null && deprecatedUrl == null) {
+    fun resolve(source: AssetSourceRequest): ExternalContentReference {
+        if (source.http.url == null && source.s3.arn == null) {
             throw InvalidRequestException("URL or S3 ARN must be supplied")
         }
-        val url = source.http.url ?: deprecatedUrl
+        val url = source.http.url
         if (url != null && source.s3.arn != null) {
             throw InvalidRequestException("Only one of source.http.url or source.s3.arn, or url can be supplied")
         }

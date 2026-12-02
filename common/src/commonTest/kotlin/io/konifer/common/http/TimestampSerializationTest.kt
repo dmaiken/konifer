@@ -24,7 +24,6 @@ class TimestampSerializationTest :
                 tags = emptySet(),
                 source = AssetSource.UPLOAD,
                 externalSourceAddress = null,
-                sourceUrl = null,
                 variants = emptyList(),
                 createdAt = instant,
                 modifiedAt = instant,

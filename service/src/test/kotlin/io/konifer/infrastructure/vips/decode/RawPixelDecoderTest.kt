@@ -23,7 +23,7 @@ import io.konifer.infrastructure.vips.transformer.PixelAccess
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteArray
 import org.junit.jupiter.api.Test
@@ -130,7 +130,7 @@ class RawPixelDecoderTest {
                                 }
                             }
                         }
-                    output.readRemaining().readByteArray().toList() shouldBe expectedOutput.map(Int::toByte)
+                    output.readBuffer().readByteArray().toList() shouldBe expectedOutput.map(Int::toByte)
                 } finally {
                     output.cancel(null)
                 }
@@ -273,7 +273,7 @@ class RawPixelDecoderTest {
                     )
                     output.close()
                 }
-                output.readRemaining().readByteArray().toList() shouldBe pixels.toList()
+                output.readBuffer().readByteArray().toList() shouldBe pixels.toList()
             } finally {
                 output.cancel(null)
             }

@@ -4,6 +4,8 @@ import io.konifer.BaseFunctionalTest
 import io.konifer.ImageFactory
 import io.konifer.common.asset.AssetClass
 import io.konifer.common.asset.AssetSource
+import io.konifer.common.http.AssetSourceRequest
+import io.konifer.common.http.HttpSource
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
 import io.konifer.matchers.shouldBeSuccessful
@@ -358,7 +360,10 @@ class StoreAssetTest : BaseFunctionalTest() {
             val request =
                 StoreAssetRequest(
                     alt = "an image",
-                    url = url,
+                    source =
+                        AssetSourceRequest(
+                            http = HttpSource(url),
+                        ),
                 )
             val storeAssetResponse = storeAssetUrlSource(client, request)
             storeAssetResponse!!.variants.first().storeBucket shouldBe "assets"
@@ -369,7 +374,6 @@ class StoreAssetTest : BaseFunctionalTest() {
             storeAssetResponse.alt shouldBe "an image"
             storeAssetResponse.entryId shouldBe 0
             storeAssetResponse.source shouldBe AssetSource.URL
-            storeAssetResponse.sourceUrl shouldBe url
             storeAssetResponse.externalSourceAddress shouldBe url
             fetchAssetInfo(client, path = "profile") shouldBe storeAssetResponse
         }
@@ -395,7 +399,10 @@ class StoreAssetTest : BaseFunctionalTest() {
             val request =
                 StoreAssetRequest(
                     alt = "an image",
-                    url = badUrl,
+                    source =
+                        AssetSourceRequest(
+                            http = HttpSource(badUrl),
+                        ),
                 )
             storeAssetUrlSource(client, request, expectedStatus = HttpStatusCode.UnprocessableEntity)
             fetchAssetInfo(client, path = "profile", expectedStatus = HttpStatusCode.NotFound)
@@ -412,11 +419,13 @@ class StoreAssetTest : BaseFunctionalTest() {
             }
             """.trimIndent(),
         ) {
-            val url = "https://konifer.io/img/konifer-small.png"
             val request =
                 StoreAssetRequest(
                     alt = "an image",
-                    url = url,
+                    source =
+                        AssetSourceRequest(
+                            http = HttpSource("https://konifer.io/img/konifer-small.png"),
+                        ),
                 )
 
             storeAssetUrlSource(client, request, expectedStatus = HttpStatusCode.Forbidden)

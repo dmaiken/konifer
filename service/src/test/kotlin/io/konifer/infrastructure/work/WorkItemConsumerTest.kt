@@ -1,6 +1,5 @@
 package io.konifer.infrastructure.work
 
-import io.konifer.BaseUnitTest
 import io.konifer.common.image.Fit
 import io.konifer.common.image.ImageFormat
 import io.konifer.domain.asset.AssetLabels
@@ -48,7 +47,7 @@ import javax.imageio.ImageIO
 import kotlin.io.path.exists
 import kotlin.io.path.writeBytes
 
-class WorkItemConsumerTest : BaseUnitTest() {
+class WorkItemConsumerTest {
     private val imageProcessor =
         spyk<VipsImageProcessor>(
             VipsImageProcessor(),

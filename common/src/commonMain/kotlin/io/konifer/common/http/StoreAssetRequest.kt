@@ -5,8 +5,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class StoreAssetRequest(
     val alt: String? = null,
-    @Deprecated("use source.http.url")
-    val url: String? = null,
     val source: AssetSourceRequest = AssetSourceRequest(),
     val labels: Map<String, String> = emptyMap(),
     val tags: Set<String> = emptySet(),
