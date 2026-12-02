@@ -22,7 +22,7 @@ import io.konifer.infrastructure.vips.pipeline.VipsPipelines
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteArray
 import org.junit.jupiter.api.Test
@@ -311,7 +311,7 @@ class PixelDataTypeTest {
         try {
             RawPixelEncoder.writeToStream(arena, source, transformation, output)
             output.close()
-            return output.readRemaining().readByteArray()
+            return output.readBuffer().readByteArray()
         } finally {
             output.cancel(null)
         }
