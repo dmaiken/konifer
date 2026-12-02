@@ -51,7 +51,6 @@ class AssetLifecycleTest : BaseFunctionalTest() {
             storeAssetResponse.labels shouldContainExactly labels
             storeAssetResponse.tags shouldContainExactly tags
             storeAssetResponse.source shouldBe AssetSource.UPLOAD
-            storeAssetResponse.sourceUrl shouldBe null
             storeAssetResponse.externalSourceAddress shouldBe null
             storeAssetResponse.variants shouldHaveSize 1
             Vips.run { arena ->
@@ -92,7 +91,6 @@ class AssetLifecycleTest : BaseFunctionalTest() {
             storeAssetResponse.labels shouldContainExactly labels
             storeAssetResponse.tags shouldContainExactly tags
             storeAssetResponse.source shouldBe AssetSource.UPLOAD
-            storeAssetResponse.sourceUrl shouldBe null
             storeAssetResponse.externalSourceAddress shouldBe null
             storeAssetResponse.variants shouldHaveSize 1
             Vips.run { arena ->

@@ -53,7 +53,7 @@ class StoreNewAssetUseCase(
         request: StoreAssetRequest,
         uriPath: String,
     ): AssetAndLocation {
-        val externalSource = ExternalSourceResolver.resolve(request.source, deprecatedUrl = request.url)
+        val externalSource = ExternalSourceResolver.resolve(request.source)
 
         return handle(
             request = request,

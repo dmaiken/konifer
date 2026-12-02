@@ -23,8 +23,6 @@ data class AssetResponse(
     val tags: Set<String>,
     val source: AssetSource,
     val externalSourceAddress: String?,
-    @Deprecated("use externalSourceReference")
-    val sourceUrl: String?,
     val variants: List<VariantResponse>,
     val createdAt: Instant,
     val modifiedAt: Instant,

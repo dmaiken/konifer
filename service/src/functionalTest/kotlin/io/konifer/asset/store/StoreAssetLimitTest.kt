@@ -3,6 +3,8 @@ package io.konifer.asset.store
 import io.konifer.BaseFunctionalTest
 import io.konifer.ImageFactory
 import io.konifer.TestImageType
+import io.konifer.common.http.AssetSourceRequest
+import io.konifer.common.http.HttpSource
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
 import io.konifer.matchers.shouldBeSuccessful
@@ -34,11 +36,13 @@ class StoreAssetLimitTest : BaseFunctionalTest() {
             """.trimIndent(),
         ) {
             // Come up with a better way to not rely on the internet
-            val url = "https://konifer.io/img/konifer-small.png"
             val request =
                 StoreAssetRequest(
                     alt = "an image",
-                    url = url,
+                    source =
+                        AssetSourceRequest(
+                            http = HttpSource("https://konifer.io/img/konifer-small.png"),
+                        ),
                 )
 
             storeAssetUrlSource(client, request, expectedStatus = HttpStatusCode.UnprocessableEntity)

@@ -98,7 +98,7 @@ class KoniferTestScope(
         request: StoreAssetRequest,
     ): KoniferResult<AssetResponse> {
         val source = assets(path).newAsset()
-        val url = request.source.http.url ?: request.url
+        val url = request.source.http.url
         return when {
             !url.isNullOrBlank() -> source.fromUrl(url)
 
@@ -180,7 +180,7 @@ class KoniferTestScope(
             .evaluate()
 
     suspend fun KoniferClient.evaluateRules(request: EvaluateRuleDefinitionsRequest): KoniferResult<EvaluateRuleDefinitionsResponse> {
-        val url = request.source.http.url ?: request.url
+        val url = request.source.http.url
         val source =
             when {
                 !url.isNullOrBlank() -> ruleEvaluation().fromUrl(url)

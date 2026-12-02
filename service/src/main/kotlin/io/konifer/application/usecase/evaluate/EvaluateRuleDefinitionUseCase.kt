@@ -33,7 +33,7 @@ class EvaluateRuleDefinitionUseCase(
         )
 
     suspend fun handleFromExternalSource(request: EvaluateRuleDefinitionsRequest): EvaluateRuleDefinitionsResponse {
-        val externalSource = ExternalSourceResolver.resolve(request.source, deprecatedUrl = request.url)
+        val externalSource = ExternalSourceResolver.resolve(request.source)
 
         return handle(
             request = request,
