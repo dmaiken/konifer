@@ -67,6 +67,17 @@ jobs:
             exit 1
           fi
 
+      - name: Check base release GitHub App configuration
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          APP_CLIENT_ID: ${{ vars.BASE_RELEASE_APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.BASE_RELEASE_APP_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$APP_CLIENT_ID" || -z "$APP_PRIVATE_KEY" ]]; then
+            echo "::error::In Settings > Secrets and variables > Actions, set the repository variable BASE_RELEASE_APP_CLIENT_ID and repository secret BASE_RELEASE_APP_PRIVATE_KEY for the GitHub App that opens the base image bump PR."
+            exit 1
+          fi
+
   config-scan:
     uses: ./.github/workflows/config-scan.yml
     permissions:

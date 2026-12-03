@@ -1,1 +1,1 @@
-ghcr.io/dmaiken/konifer-base-ci:540d95fafba93adf782748bd0aed11e5fa613f56@sha256:f4b67c95fa86c0e02e1e6d25d0c29fc084480a7c714f05db8ecb9bd557cf9d84
+ghcr.io/dmaiken/konifer-base-ci:1.0.0@sha256:709e4614a8b69065a3beb60b97add41ae7fd960a0d91e49e3c0f39c9a4c00406
