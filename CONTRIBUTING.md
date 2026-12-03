@@ -131,20 +131,28 @@ If your configuration uses upload content rules, download the SigLIP2 model pack
 
 Then mount `./models/siglip2-base-patch16-224` into the container at `/app/models/siglip2-base-patch16-224`.
 
-Build the local base image, which contains Temurin JDK 25 and libvips:
+The application build uses the [pinned runtime base](Dockerfile) with Temurin JDK 25 and libvips.
+CI uses the matching [CI base pin](.github/konifer-base-ci.txt). Published versions are listed in
+GHCR for the [runtime base](https://github.com/dmaiken/konifer/pkgs/container/konifer-base/versions)
+and the [CI base](https://github.com/dmaiken/konifer/pkgs/container/konifer-base-ci/versions).
 
 ```bash
-docker build -f Dockerfile.base -t konifer-base:latest .
-```
-
-Rebuild the base image whenever `Dockerfile.base` or the libvips installation scripts change. Then build the Konifer
-application image:
-
-```bash
-./gradlew :service:shadowJar
-docker build . -t ghcr.io/dmaiken/konifer:latest
+./gradlew buildKoniferDockerImage
 ./scripts/scan-image.sh
 ```
+
+To test changes to the base image locally, build it and pass its tag explicitly:
+
+```bash
+docker build -f Dockerfile.base -t konifer-base:local .
+./gradlew buildKoniferDockerImage -Pkonifer.baseImage=konifer-base:local
+```
+
+Maintainers publish a numbered pair by running **Build and Release Base Images** on `main`.
+Use **clean_rebuild** when refreshing upstream system packages. The workflow records both digests
+and opens a PR to update both pins. The PR uses a GitHub App installed on this repository with
+**Contents** and **Pull requests** write access. Set the Actions variable `BASE_RELEASE_APP_CLIENT_ID`
+and the Actions secret `BASE_RELEASE_APP_PRIVATE_KEY` to enable the PR job.
 
 The Trivy scan checks OS and bundled library vulnerabilities. It fails for fixable HIGH or CRITICAL findings using the
 shared policy in `trivy.yaml`. Pass another image reference as the first argument to scan a different tag.

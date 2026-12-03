@@ -124,11 +124,6 @@ tasks.koverXmlReport {
     enabled = true
 }
 
-val koniferBaseImage =
-    providers
-        .gradleProperty("konifer.baseImage")
-        .orElse("konifer-base:latest")
-
 tasks.register<Exec>("buildKoniferDockerImage") {
     description = "Builds the Konifer Docker image used by integration tests."
     group = "build"
@@ -138,12 +133,13 @@ tasks.register<Exec>("buildKoniferDockerImage") {
     commandLine(
         "docker",
         "build",
-        "--build-arg",
-        "BASE_IMAGE=${koniferBaseImage.get()}",
         "-t",
         "ghcr.io/dmaiken/konifer:latest",
-        rootDir.absolutePath,
     )
+    providers.gradleProperty("konifer.baseImage").orNull?.let { baseImage ->
+        args("--build-arg", "BASE_IMAGE=$baseImage")
+    }
+    args(rootDir.absolutePath)
 }
 
 tasks.register("dockerIntegrationTest") {

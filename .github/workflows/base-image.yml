@@ -1,8 +1,12 @@
-name: Build Base Image
+name: Build and Release Base Images
 
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Base image version to release (MAJOR.MINOR.PATCH)"
+        type: string
+        required: true
       clean_rebuild:
         description: "Rebuild runtime and CI base images without Docker layer cache"
         type: boolean
@@ -16,6 +20,7 @@ on:
       - "scripts/scan-config.sh"
       - ".github/workflows/config-scan.yml"
       - "scripts/install-vips.sh"
+      - "scripts/verify-native-runtime.sh"
       - "scripts/native-build/**"
       - "scripts/query-runtime-deps.sh"
       - ".github/workflows/base-image.yml"
@@ -27,6 +32,7 @@ on:
       - "scripts/scan-config.sh"
       - ".github/workflows/config-scan.yml"
       - "scripts/install-vips.sh"
+      - "scripts/verify-native-runtime.sh"
       - "scripts/native-build/**"
       - "scripts/query-runtime-deps.sh"
       - ".github/workflows/base-image.yml"
@@ -38,15 +44,41 @@ env:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: base-images-${{ github.event_name == 'workflow_dispatch' && 'release' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  validate-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release branch and version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "Base image releases must run on main." >&2
+            exit 1
+          fi
+          if [[ ${#VERSION} -gt 128 || ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Enter a Docker tag in MAJOR.MINOR.PATCH format (at most 128 characters)." >&2
+            exit 1
+          fi
+
   config-scan:
     uses: ./.github/workflows/config-scan.yml
     permissions:
       contents: read
 
   build:
+    needs: [ config-scan, validate-release ]
+    permissions:
+      contents: read
+      packages: write
+    env:
+      STAGING_TAG: staging-${{ github.run_id }}-${{ github.run_attempt }}
     strategy:
       matrix:
         include:
@@ -64,7 +96,7 @@ jobs:
 
       - name: Log in to the Container registry
         uses: docker/login-action@v4
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.repository_owner }}
@@ -73,7 +105,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build and Push Arch-Specific Runtime Base Image
+      - name: Build Runtime Base Image
+        id: runtime
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -82,12 +115,14 @@ jobs:
           platforms: ${{ matrix.platform }}
           pull: true
           no-cache: ${{ github.event_name == 'workflow_dispatch' && inputs.clean_rebuild }}
-          push: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-          tags: ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:${{ github.sha }}-${{ matrix.arch }}
+          load: ${{ github.event_name != 'workflow_dispatch' }}
+          push: ${{ github.event_name == 'workflow_dispatch' }}
+          tags: ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:${{ env.STAGING_TAG }}-${{ matrix.arch }}
           cache-from: type=gha,scope=base-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=base-${{ matrix.arch }}
 
-      - name: Build and Push Arch-Specific CI Base Image
+      - name: Build CI Base Image
+        id: ci
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -96,39 +131,99 @@ jobs:
           platforms: ${{ matrix.platform }}
           pull: true
           no-cache: ${{ github.event_name == 'workflow_dispatch' && inputs.clean_rebuild }}
-          push: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-          tags: ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:${{ github.sha }}-${{ matrix.arch }}
+          load: ${{ github.event_name != 'workflow_dispatch' }}
+          push: ${{ github.event_name == 'workflow_dispatch' }}
+          tags: ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:${{ env.STAGING_TAG }}-${{ matrix.arch }}
           cache-from: type=gha,scope=base-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=base-${{ matrix.arch }}
 
-  merge:
+      - name: Verify Built Base Images
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
+          CI_DIGEST: ${{ steps.ci.outputs.digest }}
+        run: |
+          runtime="$REGISTRY/$BASE_IMAGE_NAME:$STAGING_TAG-$ARCH"
+          ci="$REGISTRY/$BASE_CI_IMAGE_NAME:$STAGING_TAG-$ARCH"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            runtime="$REGISTRY/$BASE_IMAGE_NAME@$RUNTIME_DIGEST"
+            ci="$REGISTRY/$BASE_CI_IMAGE_NAME@$CI_DIGEST"
+          fi
+          docker run --rm --platform "$PLATFORM" "$runtime" /usr/local/bin/verify-native-runtime
+          docker run --rm --platform "$PLATFORM" "$ci" bash -ec 'java -version && docker --version'
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            printf '%s\n%s\n' "$RUNTIME_DIGEST" "$CI_DIGEST" > "$ARCH.digests"
+          fi
+
+      - name: Record Verified Digests
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: base-digests-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.digests
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
     runs-on: ubuntu-latest
     needs: build
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      runtime-image: ${{ steps.release.outputs.runtime-image }}
+      ci-image: ${{ steps.release.outputs.ci-image }}
     steps:
-      - name: Log in to the Container registry
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: base-digests-*
+          path: release-digests
+          merge-multiple: true
+
+      - name: Log in to the Container Registry
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@v4
 
-      - name: Create Multi-Arch Runtime Base Manifest
-        run: |
-          docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:latest \
-            -t ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:${{ github.sha }} \
-            ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:${{ github.sha }}-amd64 \
-            ${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:${{ github.sha }}-arm64
+      - name: Publish Verified Base Images
+        id: release
+        env:
+          VERSION: ${{ inputs.version }}
+          STAGING_TAG: staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/publish-base-images.sh release-digests
 
-      - name: Create Multi-Arch CI Base Manifest
-        run: |
-          docker buildx imagetools create \
-            -t ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:latest \
-            -t ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:${{ github.sha }} \
-            ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:${{ github.sha }}-amd64 \
-            ${{ env.REGISTRY }}/${{ env.BASE_CI_IMAGE_NAME }}:${{ github.sha }}-arm64
+  bump-pins:
+    runs-on: ubuntu-latest
+    needs: publish
+    permissions:
+      contents: read
+    steps:
+      - name: Generate Pull Request Token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.BASE_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BASE_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Open or Update Base Image Pull Request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ inputs.version }}
+          RUNTIME_IMAGE: ${{ needs.publish.outputs.runtime-image }}
+          CI_IMAGE: ${{ needs.publish.outputs.ci-image }}
+        run: bash scripts/open-base-image-bump.sh

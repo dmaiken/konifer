@@ -13,6 +13,7 @@ on:
       - ".github/workflows/base-image.yml"
       - "Dockerfile.base"
       - "scripts/install-vips.sh"
+      - "scripts/verify-native-runtime.sh"
       - "scripts/native-build/**"
       - "scripts/query-runtime-deps.sh"
       - "performance/**"
@@ -29,6 +30,7 @@ on:
       - ".github/workflows/base-image.yml"
       - "Dockerfile.base"
       - "scripts/install-vips.sh"
+      - "scripts/verify-native-runtime.sh"
       - "scripts/native-build/**"
       - "scripts/query-runtime-deps.sh"
       - "performance/**"
@@ -41,7 +43,6 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  BASE_IMAGE_NAME: ${{ github.repository }}-base
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2048M -Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
   SIGLIP2_MODEL_REVISION: "ba1f3b0843f24bc5417d38e19c37b287d719b2f4"
 
@@ -50,10 +51,23 @@ permissions:
   packages: read
 
 jobs:
+  base-pins:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ci-image: ${{ steps.pins.outputs.ci-image }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read and validate base image pins
+        id: pins
+        run: bash scripts/read-base-image-pins.sh >> "$GITHUB_OUTPUT"
+
   compile-and-lint:
+    needs: base-pins
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -68,10 +82,10 @@ jobs:
         run: ./gradlew detekt ktlintCheck classes testClasses
 
   test-client:
-    needs: compile-and-lint
+    needs: [ base-pins, compile-and-lint ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -85,10 +99,10 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=4096"
 
   unit-tests:
-    needs: compile-and-lint
+    needs: [ base-pins, compile-and-lint ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -119,10 +133,10 @@ jobs:
           retention-days: 1
 
   functional-tests:
-    needs: compile-and-lint
+    needs: [ base-pins, compile-and-lint ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -177,10 +191,10 @@ jobs:
           retention-days: 7
 
   coverage:
-    needs: [ unit-tests, functional-tests ]
+    needs: [ base-pins, unit-tests, functional-tests ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -218,10 +232,10 @@ jobs:
           fail_ci_if_error: true
 
   build-service:
-    needs: [ test-client, coverage ]
+    needs: [ base-pins, test-client, coverage ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -284,8 +298,6 @@ jobs:
           pull: true
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-${{ matrix.arch }}
-          build-args: |
-            BASE_IMAGE=${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:latest
           cache-from: type=gha,scope=build-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=build-${{ matrix.arch }}
 
@@ -297,8 +309,6 @@ jobs:
           load: true
           pull: true
           tags: ghcr.io/dmaiken/konifer:latest
-          build-args: |
-            BASE_IMAGE=${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:latest
           cache-from: type=gha,scope=build-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=build-${{ matrix.arch }}
 
@@ -362,7 +372,7 @@ jobs:
     secrets: inherit
 
   integration-test:
-    needs: docker-build
+    needs: [ base-pins, docker-build ]
     strategy:
       fail-fast: false
       matrix:
@@ -373,7 +383,7 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}

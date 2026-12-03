@@ -8,11 +8,22 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  BASE_IMAGE_NAME: ${{ github.repository }}-base
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2048M -Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
   SIGLIP2_MODEL_REVISION: "ba1f3b0843f24bc5417d38e19c37b287d719b2f4"
 
 jobs:
+  base-pins:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ci-image: ${{ steps.pins.outputs.ci-image }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read and validate base image pins
+        id: pins
+        run: bash scripts/read-base-image-pins.sh >> "$GITHUB_OUTPUT"
+
   validate-performance:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -40,10 +51,10 @@ jobs:
         run: npm run check
 
   compile-and-lint:
-    needs: validate-performance
+    needs: [ base-pins, validate-performance ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -55,10 +66,10 @@ jobs:
         run: ./gradlew detekt ktlintCheck classes testClasses
 
   unit-tests:
-    needs: compile-and-lint
+    needs: [ base-pins, compile-and-lint ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -77,10 +88,10 @@ jobs:
         run: ./gradlew :service:test -x detekt -x ktlintCheck
 
   functional-tests:
-    needs: compile-and-lint
+    needs: [ base-pins, compile-and-lint ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -125,10 +136,10 @@ jobs:
           retention-days: 7
 
   build-service:
-    needs: [ unit-tests, functional-tests ]
+    needs: [ base-pins, unit-tests, functional-tests ]
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -147,7 +158,7 @@ jobs:
           retention-days: 1
 
   build-images:
-    needs: build-service
+    needs: [ base-pins, build-service ]
     strategy:
       matrix:
         include:
@@ -158,7 +169,7 @@ jobs:
             platform: linux/arm64
             arch: arm64
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -197,8 +208,6 @@ jobs:
           push: true
           # Pushes a temporary tag like konifer:a1b2c3d-amd64
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}-${{ matrix.arch }}
-          build-args: |
-            BASE_IMAGE=${{ env.REGISTRY }}/${{ env.BASE_IMAGE_NAME }}:latest
           cache-from: type=gha,scope=build-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=build-${{ matrix.arch }}
 
@@ -252,7 +261,7 @@ jobs:
     secrets: inherit
 
   integration-test:
-    needs: build-images
+    needs: [ base-pins, build-images ]
     strategy:
       fail-fast: false
       matrix:
@@ -263,7 +272,7 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     container:
-      image: ghcr.io/${{ github.repository }}-base-ci:latest
+      image: ${{ needs.base-pins.outputs.ci-image }}
       credentials:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
