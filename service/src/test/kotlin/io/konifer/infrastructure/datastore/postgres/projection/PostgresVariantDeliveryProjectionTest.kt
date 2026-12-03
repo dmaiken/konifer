@@ -235,6 +235,7 @@ class PostgresVariantDeliveryProjectionTest {
             """{"height":80,"format":"png","orientation":1,"futureAttribute":true}""",
             """{"width":"invalid","height":80,"format":"png","orientation":1,"futureAttribute":true}""",
             """{"width":100,"height":80,"format":"futureFormat","orientation":1,"futureAttribute":true}""",
+            """{"width":100,"height":80,"format":"png","orientation":null}""",
         ],
     )
     fun `known attributes remain required and validated`(json: String) {

@@ -6,7 +6,7 @@ import io.konifer.domain.variant.VariantSpecification
 import io.konifer.domain.variant.attribute.Attributes
 import io.konifer.domain.variant.projection.VariantDeliveryProjection
 import io.konifer.infrastructure.datastore.postgres.postgresMetadataJson
-import io.konifer.infrastructure.datastore.postgres.schema.ImageVariantAttributes
+import io.konifer.infrastructure.datastore.postgres.schema.StoredImageVariantAttributesReader
 import io.konifer.infrastructure.datastore.postgres.toVariantSpecificationOrNull
 import konifer.jooq.tables.records.AssetVariantRecord
 
@@ -29,7 +29,8 @@ class PostgresVariantDeliveryProjection private constructor(
 
     override val attributes: Attributes by lazy(LazyThreadSafetyMode.NONE) {
         postgresMetadataJson
-            .decodeFromString<ImageVariantAttributes>(
+            .decodeFromString(
+                StoredImageVariantAttributesReader,
                 checkNotNull(variantRecord.attributes).data(),
             ).toAttributes()
     }

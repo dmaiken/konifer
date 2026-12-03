@@ -10,6 +10,10 @@ import io.konifer.domain.variant.attribute.Attributes
 import io.konifer.domain.variant.attribute.PixelAttributes
 import io.konifer.infrastructure.datastore.postgres.ColorSpaceSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 @Serializable
 data class ImageVariantAttributes(
@@ -58,6 +62,18 @@ data class ImageVariantAttributes(
             colorSpace = this.colorSpace,
             pixels = this.pixels?.toPixelAttributes(),
         )
+}
+
+/**
+ * v0.14.0 and below didn't serialize orientation, so this adds a default that prevents the asset from being
+ * read from the data store
+ */
+object StoredImageVariantAttributesReader :
+    JsonTransformingSerializer<ImageVariantAttributes>(ImageVariantAttributes.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonObject || "orientation" in element) return element
+        return JsonObject(element + ("orientation" to JsonPrimitive(1)))
+    }
 }
 
 @Serializable
