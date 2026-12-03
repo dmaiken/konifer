@@ -22,10 +22,13 @@ import io.konifer.domain.variant.attribute.Attributes
 import io.konifer.domain.variant.attribute.PixelAttributes
 import io.konifer.infrastructure.datastore.postgres.ColorSpaceSerializer
 import io.konifer.infrastructure.datastore.postgres.postgresJson
+import io.konifer.infrastructure.datastore.postgres.postgresMetadataJson
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -141,6 +144,17 @@ class VariantParameterGeneratorTest {
             postgresJson.parseToJsonElement(VariantParameterGenerator.generateImageVariantTransformations(restored)) shouldBe
                 postgresJson.parseToJsonElement(canonical)
         }
+    }
+
+    @Test
+    fun `legacy variant attributes default missing orientation and new writes include it`() {
+        val legacy = """{"width":100,"height":80,"format":"jpg","colorSpace":"srgb"}"""
+        val attributes = postgresMetadataJson.decodeFromString(StoredImageVariantAttributesReader, legacy).toAttributes()
+
+        attributes.orientation shouldBe 1
+
+        val stored = VariantParameterGenerator.generateImageVariantAttributes(attributes)
+        postgresJson.parseToJsonElement(stored).jsonObject["orientation"] shouldBe JsonPrimitive(1)
     }
 
     @Test

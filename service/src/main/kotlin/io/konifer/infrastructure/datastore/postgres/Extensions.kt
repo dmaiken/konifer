@@ -14,8 +14,8 @@ import io.konifer.domain.variant.Variant
 import io.konifer.domain.variant.VariantData
 import io.konifer.domain.variant.VariantId
 import io.konifer.domain.variant.VariantSpecification
-import io.konifer.infrastructure.datastore.postgres.schema.ImageVariantAttributes
 import io.konifer.infrastructure.datastore.postgres.schema.ImageVariantTransformation
+import io.konifer.infrastructure.datastore.postgres.schema.StoredImageVariantAttributesReader
 import io.ktor.util.logging.KtorSimpleLogger
 import konifer.jooq.tables.records.AssetLabelRecord
 import konifer.jooq.tables.records.AssetTagRecord
@@ -83,7 +83,8 @@ fun AssetVariantRecord.toVariantData(specification: VariantSpecification = toVar
         objectStoreKey = checkNotNull(objectStoreKey),
         attributes =
             postgresMetadataJson
-                .decodeFromString<ImageVariantAttributes>(
+                .decodeFromString(
+                    StoredImageVariantAttributesReader,
                     checkNotNull(attributes).data(),
                 ).toAttributes(),
         specification = specification,
@@ -152,7 +153,8 @@ fun AssetVariantRecord.toPendingVariant(specification: VariantSpecification = to
         objectStoreKey = checkNotNull(objectStoreKey),
         attributes =
             postgresMetadataJson
-                .decodeFromString<ImageVariantAttributes>(
+                .decodeFromString(
+                    StoredImageVariantAttributesReader,
                     checkNotNull(attributes).data(),
                 ).toAttributes(),
         specification = specification,
@@ -173,7 +175,8 @@ fun AssetVariantRecord.toReadyVariant(
         objectStoreKey = checkNotNull(objectStoreKey),
         attributes =
             postgresMetadataJson
-                .decodeFromString<ImageVariantAttributes>(
+                .decodeFromString(
+                    StoredImageVariantAttributesReader,
                     checkNotNull(attributes).data(),
                 ).toAttributes(),
         specification = specification,
