@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=ghcr.io/dmaiken/konifer-base:1.0.1@sha256:d17785d95d860df71915dc72844202180f0900055625e09e6475c0cabf85f386
+ARG BASE_IMAGE=ghcr.io/dmaiken/konifer-base:1.1.1@sha256:e90ba0a2f7f16e923bac131f7a5bd3e78758eb2044d7f6752822f97893810af3
 ARG UBUNTU_VERSION=24.04
 
 # ==========================================
