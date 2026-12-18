@@ -2,10 +2,14 @@ package io.konifer.infrastructure.rules
 
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigObject
+import io.konifer.domain.rules.LocalRuleModels
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
+import io.konifer.common.http.RuleProvider
+import io.konifer.domain.rules.toLocalRuleModel
 import io.konifer.infrastructure.property.ConfigurationPropertyKeys
 import io.ktor.server.config.ApplicationConfigurationException
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -39,11 +43,16 @@ fun Config.getRuleDefinitions(): List<RuleDefinition> =
                     (ruleDefinition as? ConfigObject)?.toConfig()
                         ?: throw IllegalArgumentException("Configuration for rule '$ruleName' must be an object")
                 val config = Hocon.decodeFromConfig<ConfiguredRuleDefinition>(rootNodeConfig)
+                val model = when (config.provider) {
+                    RuleProvider.LOCAL -> RuleModel.Local(config.model.toLocalRuleModel())
+                    RuleProvider.OPEN_AI -> RuleModel.OpenAi(config.model)
+                }
 
                 RuleDefinition(
                     name = RuleName(ruleName),
                     prompts = config.prompts.map { RulePrompt(it) },
                     threshold = config.threshold,
+                    model = model,
                 )
             } ?: emptyList()
     } catch (e: ApplicationConfigurationException) {
@@ -52,6 +61,10 @@ fun Config.getRuleDefinitions(): List<RuleDefinition> =
 
 @Serializable
 private data class ConfiguredRuleDefinition(
+    @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.PROVIDER)
+    val provider: RuleProvider = RuleProvider.default,
+    @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.MODEL)
+    val model: String = LocalRuleModels.SIGLIP2_BASE_PATCH16_224,
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.PROMPTS)
     val prompts: List<String>,
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.THRESHOLD)

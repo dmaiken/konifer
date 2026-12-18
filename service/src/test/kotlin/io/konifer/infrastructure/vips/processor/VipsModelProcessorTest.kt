@@ -15,7 +15,7 @@ import java.nio.ByteOrder
 import java.nio.file.Path
 import javax.imageio.ImageIO
 
-class VipsTensorProcessorTest {
+class VipsModelProcessorTest {
     private companion object {
         // Expected values from (2 * sample - 255) / 255, independently of the production calculation.
         const val NORMALIZED_32 = -191f / 255f
@@ -26,7 +26,7 @@ class VipsTensorProcessorTest {
     @TempDir
     lateinit var temporaryDirectory: Path
 
-    private val processor = VipsTensorProcessor()
+    private val processor = VipsModelProcessor()
 
     @Test
     fun `ONNX receives normalized samples without consuming the reusable buffer`() {
@@ -110,7 +110,7 @@ class VipsTensorProcessorTest {
                 arena = arena,
                 sourceFile = source,
                 sourceFormat = ImageFormat.PNG,
-                tensorTransformation = Siglip2TensorTransformation,
+                modelTransformation = Siglip2TensorTransformation,
             )
         }
 

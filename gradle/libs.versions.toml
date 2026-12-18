@@ -41,6 +41,7 @@ onnx-runtime-version = "1.32.0"
 huggingface-tokenizers-version = "0.41.0"
 maven-publish-version = "0.37.0"
 netty-version = "4.2.22.Final"
+openai-version = "5.0.0"
 
 [libraries]
 jooq = { module = "org.jooq:jooq", version.ref = "jooq-version" }
@@ -125,6 +126,8 @@ onnx-runtime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref =
 huggingface-tokenizers = {  module = "ai.djl.huggingface:tokenizers", version.ref = "huggingface-tokenizers-version" }
 
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty-version" }
+
+openai = { module = "com.openai:openai-java", version.ref = "openai-version" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }

@@ -121,6 +121,8 @@ dependencies {
     implementation(libs.onnx.runtime)
     implementation(libs.huggingface.tokenizers)
 
+    implementation(libs.openai)
+
     // Dependencies needed by testFixtures
     testFixturesImplementation(project(":common"))
     testFixturesImplementation(libs.kotlin.test.junit)

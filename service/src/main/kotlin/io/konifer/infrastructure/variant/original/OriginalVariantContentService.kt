@@ -19,7 +19,7 @@ import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
 import io.konifer.infrastructure.vips.processor.ImageTensor
 import io.konifer.infrastructure.vips.processor.PreprocessOutput
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
-import io.konifer.infrastructure.vips.processor.VipsTensorProcessor
+import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.ktor.util.cio.readChannel
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.utils.io.copyAndClose
@@ -29,7 +29,7 @@ import java.nio.file.Path
 
 class OriginalVariantContentService(
     private val ruleEvaluator: Lazy<RuleEvaluator>,
-    private val vipsTensorProcessor: VipsTensorProcessor,
+    private val vipsModelProcessor: VipsModelProcessor,
     private val ruleDefinitionRepository: Lazy<RuleDefinitionRepository>,
     private val vipsImageProcessor: VipsImageProcessor,
 ) {
@@ -114,11 +114,11 @@ class OriginalVariantContentService(
                 var result: ImageTensor? = null
                 Vips.run { arena ->
                     result =
-                        vipsTensorProcessor.process(
+                        vipsModelProcessor.process(
                             sourceFile = sourceFile,
                             sourceFormat = sourceFormat,
                             arena = arena,
-                            tensorTransformation = Siglip2TensorTransformation,
+                            modelTransformation = Siglip2TensorTransformation,
                         )
                 }
                 checkNotNull(result)
@@ -131,7 +131,7 @@ class OriginalVariantContentService(
         val result =
             ruleEvaluator.value.evaluate(
                 ruleDefinitions = ruleDefinitions,
-                tensor = imageTensor,
+                subject = imageTensor,
             )
 
         // Iterator through rules and determine match

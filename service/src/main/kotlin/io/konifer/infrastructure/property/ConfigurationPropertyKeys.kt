@@ -84,6 +84,8 @@ object ConfigurationPropertyKeys {
     }
 
     object RuleDefinitionPropertyKeys {
+        const val PROVIDER = "provider"
+        const val MODEL = "model"
         const val PROMPTS = "prompts"
         const val THRESHOLD = "threshold"
     }

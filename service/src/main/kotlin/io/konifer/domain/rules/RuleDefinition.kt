@@ -2,9 +2,11 @@ package io.konifer.domain.rules
 
 import io.konifer.common.http.EvaluateRuleDefinitionsRequest
 import io.konifer.common.http.RuleDefinitionRequest
+import io.konifer.common.http.RuleProvider
 import kotlinx.serialization.Serializable
 
 data class RuleDefinition(
+    val model: RuleModel,
     val name: RuleName,
     val prompts: List<RulePrompt>,
     val threshold: RuleDefinitionThreshold,
@@ -53,6 +55,11 @@ fun RuleDefinitionRequest.toRuleDefinition(): RuleDefinition =
         name = RuleName(name),
         prompts = prompts.map { RulePrompt(it) },
         threshold = RuleDefinitionThreshold(threshold),
+        model = when (provider) {
+            RuleProvider.OPEN_AI -> RuleModel.OpenAi(requireNotNull(model) { "Open AI model must be specified"})
+            RuleProvider.LOCAL -> RuleModel.Local(model?.toLocalRuleModel() ?: LocalRuleModel.SIGLIP2_BASE_PATCH16_224)
+            null -> RuleModel.Unspecified
+        }
     )
 
 fun EvaluateRuleDefinitionsRequest.toRuleDefinitions(): RuleDefinitions =

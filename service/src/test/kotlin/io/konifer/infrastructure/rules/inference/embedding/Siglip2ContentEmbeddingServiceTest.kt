@@ -8,7 +8,7 @@ import io.konifer.common.image.ImageFormat
 import io.konifer.infrastructure.rules.inference.OnnxSessionFactory
 import io.konifer.infrastructure.variant.Siglip2TensorTransformation
 import io.konifer.infrastructure.vips.processor.ImageTensor
-import io.konifer.infrastructure.vips.processor.VipsTensorProcessor
+import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.kotest.matchers.collections.shouldHaveAtLeastSize
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.doubles.plusOrMinus
@@ -28,7 +28,7 @@ import kotlin.math.sqrt
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class Siglip2ContentEmbeddingServiceTest {
     private val environment = OrtEnvironment.getEnvironment()
-    private val tensorProcessor = VipsTensorProcessor()
+    private val tensorProcessor = VipsModelProcessor()
 
     private lateinit var service: Siglip2ContentEmbeddingService
 
@@ -91,7 +91,7 @@ class Siglip2ContentEmbeddingServiceTest {
                 arena = arena,
                 sourceFile = sourceFile,
                 sourceFormat = format,
-                tensorTransformation = Siglip2TensorTransformation,
+                modelTransformation = Siglip2TensorTransformation,
             ).also {
                 it.values.isDirect shouldBe true
             }

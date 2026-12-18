@@ -46,7 +46,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = emptyList(),
-                    tensor = tensor,
+                    subject = tensor,
                 )
 
             result.results shouldBe emptyList()
@@ -84,7 +84,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(matchingRule, nonMatchingRule),
-                    tensor = tensor,
+                    subject = tensor,
                 )
 
             result.results shouldHaveSize 2
@@ -123,7 +123,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    tensor = tensor,
+                    subject = tensor,
                 )
 
             result.results
@@ -168,7 +168,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    tensor = tensor,
+                    subject = tensor,
                 )
 
             result.results
@@ -198,7 +198,7 @@ class InferenceRuleEvaluatorTest {
             shouldThrow<IllegalArgumentException> {
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    tensor = tensor,
+                    subject = tensor,
                 )
             }
         }
@@ -247,7 +247,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(matchingRule, nonMatchingRule),
-                    tensor = tensor,
+                    subject = tensor,
                 )
 
             result.results shouldHaveSize 2
