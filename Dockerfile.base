@@ -60,12 +60,14 @@ ARG DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
 
 ## Generated from scripts/query-runtime-deps.sh.
-## Addresses CVE-2026-109518
+## Addresses CVE-2026-109518 and CVE-2026-150246
 RUN apt-get update \
     && apt-get install -y --no-install-recommends -o Acquire::Retries=0 \
-        --only-upgrade apt libapt-pkg6.0t64 \
+        --only-upgrade apt libapt-pkg6.0t64 login passwd \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 2.8.4ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg6.0t64)" ge 2.8.4ubuntu0.1 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge '1:4.13+dfsg1-4ubuntu3.4' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.13+dfsg1-4ubuntu3.4' \
     && apt-get install -y --no-install-recommends \
     ca-certificates \
     libbrotli1 \
