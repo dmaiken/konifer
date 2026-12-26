@@ -22,7 +22,7 @@
     "node": ">=24.0"
   },
   "devDependencies": {
-    "@babel/eslint-parser": "8.1.5",
+    "@babel/eslint-parser": "8.1.8",
     "@babel/preset-typescript": "8.1.8",
     "@eslint/js": "10.0.1",
     "@fontsource/geist-mono": "5.3.1",
