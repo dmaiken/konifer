@@ -38,7 +38,7 @@ kover-version = "0.9.11"
 dokka-version = "2.3.0"
 cryptography-kotlin-version = "0.6.0"
 onnx-runtime-version = "1.32.0"
-huggingface-tokenizers-version = "0.40.0"
+huggingface-tokenizers-version = "0.41.0"
 maven-publish-version = "0.37.0"
 netty-version = "4.2.21.Final"
 
