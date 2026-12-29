@@ -1,6 +1,7 @@
 name: Build and Package Konifer
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main" ]
     paths-ignore:
@@ -37,7 +38,7 @@ on:
       - ".github/workflows/performance.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: true
 
 env:
@@ -362,7 +363,7 @@ jobs:
       runner: ${{ matrix.runner }}
       arch: ${{ matrix.arch }}
       image-tag: ghcr.io/${{ github.repository }}:${{ github.sha }}-${{ matrix.arch }}
-      image-artifact-name: ${{ github.event_name == 'pull_request' && format('konifer-{0}-image', matrix.arch) || '' }}
+      image-artifact-name: ${{ github.event_name != 'push' && format('konifer-{0}-image', matrix.arch) || '' }}
       sbom-file-name: ${{ github.event.repository.name }}-${{ github.sha }}-linux-${{ matrix.arch }}.spdx.json
       attest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
@@ -422,6 +423,35 @@ jobs:
         # The Docker image is an external test input that Gradle cannot fingerprint.
         # Force execution so a cached result is never reused for a newly built image.
         run: ./gradlew :integration-test:cleanTest :integration-test:integrationTest --rerun-tasks -x detekt -x ktlintCheck
+
+  live-openai-integration-test:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    needs: [ base-pins, docker-build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: openai-live
+    container:
+      image: ${{ needs.base-pins.outputs.ci-image }}
+      credentials:
+        username: ${{ github.repository_owner }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Download Konifer Image Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: konifer-amd64-image
+          path: /tmp
+
+      - name: Load Konifer Docker Image
+        run: docker load --input /tmp/konifer-image-amd64.tar
+
+      - name: Run Live Decisions API Tests
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: ./gradlew :integration-test:liveOpenAiIntegrationTest -x detekt -x ktlintCheck
 
   container-scan:
     needs: docker-build

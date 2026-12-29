@@ -5,6 +5,9 @@ import io.konifer.domain.ports.AssetRepository
 import io.ktor.util.logging.KtorSimpleLogger
 import konifer.jooq.tables.references.ASSET_TREE
 import konifer.jooq.tables.references.ASSET_VARIANT
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
@@ -49,12 +52,17 @@ object FailedAssetSweeper {
 
         var errorCount = 0
         result.forEach { failedAsset ->
-            runCatching {
-                assetRepository.deleteByAssetId(failedAsset.assetId)
-            }.onFailure { e ->
-                errorCount++
-                logger.error("Failed to delete asset ${failedAsset.assetId} and original variant", e)
-            }.getOrNull()
+            val _ =
+                runCatching {
+                    assetRepository.deleteByAssetId(failedAsset.assetId)
+                }.onFailure {
+                    if (it is CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                }.onFailure { e ->
+                    errorCount++
+                    logger.error("Failed to delete asset ${failedAsset.assetId} and original variant", e)
+                }.getOrNull()
         }
 
         if (result.isNotEmpty()) {

@@ -8,7 +8,6 @@ import kotlinx.coroutines.reactive.awaitFirstOrNull
 import org.jooq.DSLContext
 import java.time.OffsetDateTime
 import java.time.ZoneOffset.UTC
-import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlin.uuid.toJavaUuid
 
@@ -41,7 +40,6 @@ class PostgresEmbeddingCacheRepository(
             }
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     override suspend fun storeAll(
         embeddingModel: EmbeddingModel,
         prompts: Map<String, FloatArray>,
@@ -57,14 +55,15 @@ class PostgresEmbeddingCacheRepository(
                 PROMPT_EMBEDDING.EMBEDDING,
                 PROMPT_EMBEDDING.CREATED_AT,
             )
-        prompts.forEach { (prompt, embeddings) ->
-            insert.values(
-                Uuid.generateV7().toJavaUuid(),
-                embeddingModel.name,
-                prompt,
-                embeddings.toPostgresArray(),
-                OffsetDateTime.now(UTC),
-            )
+        prompts.forEach { [prompt, embeddings] ->
+            val _ =
+                insert.values(
+                    Uuid.generateV7().toJavaUuid(),
+                    embeddingModel.name,
+                    prompt,
+                    embeddings.toPostgresArray(),
+                    OffsetDateTime.now(UTC),
+                )
         }
 
         insert

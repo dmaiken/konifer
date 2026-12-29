@@ -37,12 +37,7 @@ dependencies {
     testImplementation(libs.kotlinx.datetime)
 }
 
-tasks.test {
-    useJUnitPlatform()
-
-    description = "Runs Docker-based integration tests against a built Konifer image."
-    group = "verification"
-
+tasks.withType<Test>().configureEach {
     mustRunAfter(rootProject.tasks.named("buildKoniferDockerImage"))
 
     testLogging {
@@ -60,6 +55,32 @@ tasks.test {
 
     // Tell libvips where to find jemalloc
     environment("LD_PRELOAD", "libjemalloc.so.2")
+}
+
+val liveOpenAiTag = "live-openai"
+
+tasks.test {
+    useJUnitPlatform { excludeTags(liveOpenAiTag) }
+    description = "Runs Docker-based integration tests against a built Konifer image."
+    group = "verification"
+}
+
+tasks.register<Test>("liveOpenAiIntegrationTest") {
+    description = "Runs live Decisions API smoke tests against a built Konifer image."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags(liveOpenAiTag) }
+
+    doNotTrackState("The loaded Docker image and live Decisions API are external test inputs.")
+    doFirst {
+        check(!System.getenv("OPENAI_API_KEY").isNullOrBlank()) {
+            "Set OPENAI_API_KEY to run live Decisions API integration tests."
+        }
+    }
 }
 
 tasks.register("integrationTest") {

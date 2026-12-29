@@ -41,9 +41,10 @@ object InsertStatementGenerator {
                 .set(ASSET_TREE.SOURCE, asset.source.toString())
                 .set(ASSET_TREE.CREATED_AT, createdAt.atOffset(UTC))
                 .set(ASSET_TREE.MODIFIED_AT, createdAt.atOffset(UTC))
-        asset.externalSourceAddress?.let {
-            insert.set(ASSET_TREE.SOURCE_URL, it)
-        }
+        val _ =
+            asset.externalSourceAddress?.let {
+                insert.set(ASSET_TREE.SOURCE_URL, it)
+            }
 
         return insert.returning()
     }
@@ -66,7 +67,7 @@ object InsertStatementGenerator {
                 ASSET_LABEL.CREATED_AT,
             )
         labels.asMap().forEach { (key, value) ->
-            step.values(UuidCreator.getTimeOrderedEpoch(), assetId.value, key, value, dateTime.atOffset(UTC))
+            val _ = step.values(UuidCreator.getTimeOrderedEpoch(), assetId.value, key, value, dateTime.atOffset(UTC))
         }
 
         return step
@@ -89,7 +90,7 @@ object InsertStatementGenerator {
                 ASSET_TAG.CREATED_AT,
             )
         tags.asSet().forEach { value ->
-            step.values(UuidCreator.getTimeOrderedEpoch(), assetId.value, value, dateTime.atOffset(UTC))
+            val _ = step.values(UuidCreator.getTimeOrderedEpoch(), assetId.value, value, dateTime.atOffset(UTC))
         }
 
         return step

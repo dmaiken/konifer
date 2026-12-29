@@ -106,12 +106,12 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 handle.start()
                 verify(exactly = 0) { Siglip2ModelFiles.visionModel() }
                 handle.test {
-                    val (image, attributes) = ImageFactory.testImage()
+                    val (bytes, attributes) = ImageFactory.testImage()
                     repeat(2) {
                         konifer()
                             .evaluateRules(
                                 format = attributes.format,
-                                bytes = image,
+                                bytes = bytes,
                                 request =
                                     EvaluateRuleDefinitionsRequest(
                                         definitions = listOf(RuleDefinitionRequest("tree", listOf("a tree"), 0.5)),
@@ -141,12 +141,12 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             configuration = "api.rule-evaluation.enabled = true",
             modules = listOf(module { single<VipsModelProcessor> { modelProcessor } }),
         ) {
-            val (image, attributes) = ImageFactory.testImage()
-            val error =
+            val (bytes, attributes) = ImageFactory.testImage()
+            (val message, val code) =
                 konifer()
                     .evaluateRules(
                         format = attributes.format,
-                        bytes = image,
+                        bytes = bytes,
                         request =
                             EvaluateRuleDefinitionsRequest(
                                 definitions =
@@ -157,13 +157,13 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                                             listOf("a tree"),
                                             0.5,
                                             RuleProvider.OPEN_AI,
-                                            "test-decisions-model",
+                                            "gpt-6-luna",
                                         ),
                                     ),
                             ),
-                    ).shouldHaveHttpError(400)
-            error.code shouldBe ErrorCode.INVALID_REQUEST
-            error.message shouldBe "OpenAI rule evaluation is not configured"
+                    ) shouldHaveHttpError 400
+            code shouldBe ErrorCode.INVALID_REQUEST
+            message shouldBe "OpenAI rule evaluation is not configured"
         }
         verify(exactly = 0) { modelProcessor.process(any(), any(), any(), any()) }
     }
@@ -193,18 +193,18 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                         },
                     ),
             ) {
-                val (image, attributes) = ImageFactory.testImage()
+                val (bytes, attributes) = ImageFactory.testImage()
                 val client = konifer()
-                for ((definitions, message) in invalidRules) {
+                for ([definitions, message] in invalidRules) {
                     val request = EvaluateRuleDefinitionsRequest(definitions = definitions)
                     val external = request.copy(source = AssetSourceRequest(http = HttpSource("http://127.0.0.1/image.jpg")))
                     for (result in listOf(
-                        client.evaluateRules(format = attributes.format, bytes = image, request = request),
+                        client.evaluateRules(format = attributes.format, bytes = bytes, request = request),
                         client.evaluateRules(external),
                     )) {
-                        val error = result.shouldHaveHttpError(400)
-                        error.code shouldBe ErrorCode.INVALID_REQUEST
-                        error.message shouldBe message
+                        (val actualMessage = message, val code) = result shouldHaveHttpError 400
+                        code shouldBe ErrorCode.INVALID_REQUEST
+                        actualMessage shouldBe message
                     }
                 }
             }
@@ -238,22 +238,26 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 val client = konifer()
                 verifyEvaluationApi(image, enableApi, clientCreations)
 
-                val accepted =
+                (val labels, val variants) =
                     client
                         .storeAsset("allowed/tree", ImageFormat.JPEG, StoreAssetRequest(), image)
                         .shouldBeSuccessful()
                         .body
-                accepted.labels shouldBe mapOf("kind" to "tree")
-                accepted.variants
+                labels shouldBe mapOf("kind" to "tree")
+                variants
                     .single()
                     .attributes.width shouldBe 200
 
-                val rejected =
+                (val message, val code) =
                     client
-                        .storeAsset("blocked/tree", ImageFormat.JPEG, StoreAssetRequest(), image)
-                        .shouldHaveHttpError(400)
-                rejected.code shouldBe ErrorCode.ASSET_REJECTED
-                rejected.message shouldBe "Tree uploads are blocked"
+                        .storeAsset(
+                            path = "blocked/tree",
+                            format = ImageFormat.JPEG,
+                            request = StoreAssetRequest(),
+                            bytes = image,
+                        ) shouldHaveHttpError 400
+                code shouldBe ErrorCode.ASSET_REJECTED
+                message shouldBe "Tree uploads are blocked"
 
                 clientCreations.get() shouldBe 1
             }
@@ -268,7 +272,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 } shouldBe listOf("Apple", "apple")
             }
             requests.forEach { request ->
-                request.getValue("model").jsonPrimitive.content shouldBe "test-decisions-model"
+                request.getValue("model").jsonPrimitive.content shouldBe "gpt-6-luna"
                 val input =
                     request
                         .getValue("input")
@@ -294,7 +298,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         DecisionsStub().use { stub ->
             stub.reply =
                 Reply.success(
-                    "test-decisions-model",
+                    "gpt-6-luna",
                     """[{"type":"predicate","name":"remote-tree","probability":0.9}]""",
                     delayMillis = 8000,
                 )
@@ -303,11 +307,17 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     single<DecisionsApiRuleEvaluator> { DecisionsApiRuleEvaluator(get(), 5.seconds) }
                 }
             testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule, shortDeadline)) {
-                val (image, attributes) = ImageFactory.testImage()
+                val (bytes, attributes) = ImageFactory.testImage()
                 val client = konifer()
-                val error = client.storeAsset("blocked/tree", attributes.format, StoreAssetRequest(), image).shouldHaveHttpError(504)
+                val error =
+                    client.storeAsset(
+                        path = "blocked/tree",
+                        format = attributes.format,
+                        request = StoreAssetRequest(),
+                        bytes = bytes,
+                    ) shouldHaveHttpError 504
                 error.code shouldBe ErrorCode.RULE_EVALUATION_TIMEOUT
-                client.fetchAssetInfo("blocked/tree").shouldHaveHttpError(404)
+                client.fetchAssetInfo("blocked/tree") shouldHaveHttpError 404
                 stub.requests.size shouldBe 1
             }
         }
@@ -320,7 +330,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule)) {
                 val image = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
                 val client = konifer()
-                val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "test-decisions-model")
+                val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "gpt-6-luna")
 
                 suspend fun evaluate(vararg rules: RuleDefinitionRequest) =
                     client.evaluateRules(
@@ -330,23 +340,30 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     )
 
                 evaluate(remote).shouldBeSuccessful()
-                for ((reply, case) in failures) {
+                for ([reply, case] in failures) {
                     stub.reply = reply
                     val before = stub.requests.size
-                    val evaluation = evaluate(remote).shouldHaveHttpError(case.status)
-                    evaluation.code shouldBe case.code
-                    evaluation.message shouldBe case.message
+                    (val actualMessage = message, val actualCode = code) = evaluate(remote) shouldHaveHttpError case.status
+                    actualCode shouldBe case.code
+                    actualMessage shouldBe case.message
                     for (path in listOf("allowed/tree", "blocked/tree")) {
-                        val upload = client.storeAsset(path, ImageFormat.JPEG, StoreAssetRequest(), image).shouldHaveHttpError(case.status)
-                        upload.code shouldBe case.code
-                        upload.message shouldBe case.message
-                        client.fetchAssetInfo(path).shouldHaveHttpError(404)
+                        (val message, val code) =
+                            client
+                                .storeAsset(
+                                    path = path,
+                                    format = ImageFormat.JPEG,
+                                    request = StoreAssetRequest(),
+                                    bytes = image,
+                                ) shouldHaveHttpError case.status
+                        code shouldBe case.code
+                        message shouldBe case.message
+                        client.fetchAssetInfo(path) shouldHaveHttpError 404
                     }
                     stub.requests.size shouldBe before + 3
                 }
                 stub.reply =
                     Reply.success(
-                        "test-decisions-model",
+                        "gpt-6-luna",
                         """[{"type":"predicate","name":"remote-tree","probability":1.0},{"type":"refusal","name":"other"}]""",
                     )
                 evaluate(remote, remote.copy(name = "other")).shouldHaveHttpError(422).code shouldBe ErrorCode.RULE_EVALUATION_REFUSED
@@ -369,7 +386,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
     private val failures =
         listOf(
-            Reply.success("test-decisions-model", """[{"name":"remote-tree","type":"refusal"}]""") to refused,
+            Reply.success("gpt-6-luna", """[{"name":"remote-tree","type":"refusal"}]""") to refused,
             Reply.invalidResponse(200, """{"answers":[{"type":"choice","name":"remote-tree"}]}""") to invalid,
             Reply.invalidResponse(200, """{"answers":[{"type":"predicate","name":"remote-tree"}]}""") to invalid,
             Reply.invalidResponse(200, """{"answers":[null]}""") to invalid,
@@ -399,9 +416,9 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             )
         if (enableApi) {
             for (rules in listOf(listOf(local), listOf(local.copy(provider = RuleProvider.LOCAL)), listOf(remote, local))) {
-                val error = evaluate(rules).shouldHaveHttpError(400)
-                error.code shouldBe ErrorCode.INVALID_REQUEST
-                error.message shouldBe "Local rule evaluation is not configured"
+                (val message, val code) = evaluate(rules) shouldHaveHttpError 400
+                code shouldBe ErrorCode.INVALID_REQUEST
+                message shouldBe "Local rule evaluation is not configured"
             }
             clientCreations.get() shouldBe 0
             val rules =
@@ -414,7 +431,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             results.map { it.promptScores.single().prompt } shouldBe listOf("Apple", "apple")
             results.all { it.matched } shouldBe true
         } else {
-            evaluate(listOf(local)).shouldHaveHttpError(404)
+            evaluate(listOf(local)) shouldHaveHttpError 404
             clientCreations.get() shouldBe 0
         }
     }
@@ -425,7 +442,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         rule-definitions {
             remote-tree {
                 provider = openai
-                model = test-decisions-model
+                model = gpt-6-luna
                 prompts = ["a tree"]
                 threshold = 0.5
             }

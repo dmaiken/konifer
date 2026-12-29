@@ -5,6 +5,9 @@ import io.konifer.infrastructure.datastore.postgres.getNonNull
 import io.ktor.util.logging.KtorSimpleLogger
 import konifer.jooq.tables.references.ASSET_VARIANT
 import konifer.jooq.tables.references.OUTBOX
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.reactive.asFlow
@@ -53,32 +56,37 @@ object FailedVariantSweeper {
 
         logger.info("Found ${result.size} failed variants to sweep")
         var errorCount = 0
-        result.forEach { failedVariant ->
-            runCatching {
-                dslContext.transactionCoroutine { trx ->
-                    trx
-                        .dsl()
-                        .deleteFrom(ASSET_VARIANT)
-                        .where(ASSET_VARIANT.ID.eq(failedVariant.variantId))
-                        .awaitFirstOrNull()
-                    val event =
-                        VariantDeletedEvent(
-                            objectStoreBucket = failedVariant.objectStoreBucket,
-                            objectStoreKey = failedVariant.objectStoreKey,
-                        )
-                    trx
-                        .dsl()
-                        .insertInto(OUTBOX)
-                        .set(OUTBOX.ID, UuidCreator.getTimeOrderedEpoch())
-                        .set(OUTBOX.EVENT_TYPE, event.eventType)
-                        .set(OUTBOX.PAYLOAD, JSONB.valueOf(Json.encodeToString(event)))
-                        .set(OUTBOX.CREATED_AT, OffsetDateTime.now(UTC))
-                        .awaitFirstOrNull()
-                }
-            }.onFailure { e ->
-                errorCount++
-                logger.error("Failed to delete variant ${failedVariant.variantId}", e)
-            }.getOrNull()
+        result.forEach { (val variantId, val objectStoreBucket, val objectStoreKey) ->
+            val _ =
+                runCatching {
+                    dslContext.transactionCoroutine { trx ->
+                        trx
+                            .dsl()
+                            .deleteFrom(ASSET_VARIANT)
+                            .where(ASSET_VARIANT.ID.eq(variantId))
+                            .awaitFirstOrNull()
+                        val event =
+                            VariantDeletedEvent(
+                                objectStoreBucket = objectStoreBucket,
+                                objectStoreKey = objectStoreKey,
+                            )
+                        trx
+                            .dsl()
+                            .insertInto(OUTBOX)
+                            .set(OUTBOX.ID, UuidCreator.getTimeOrderedEpoch())
+                            .set(OUTBOX.EVENT_TYPE, event.eventType)
+                            .set(OUTBOX.PAYLOAD, JSONB.valueOf(Json.encodeToString(event)))
+                            .set(OUTBOX.CREATED_AT, OffsetDateTime.now(UTC))
+                            .awaitFirstOrNull()
+                    }
+                }.onFailure {
+                    if (it is CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                }.onFailure { e ->
+                    errorCount++
+                    logger.error("Failed to delete variant $variantId", e)
+                }.getOrNull()
 
             logger.info("Swept ${result.size - errorCount} failed variants with $errorCount errors")
         }
