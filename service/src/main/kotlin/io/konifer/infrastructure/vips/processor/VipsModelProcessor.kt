@@ -4,18 +4,13 @@ import app.photofox.vipsffm.VImage
 import app.photofox.vipsffm.Vips
 import app.photofox.vipsffm.enums.VipsBandFormat
 import io.konifer.common.image.ImageFormat
-import io.konifer.domain.transformation.Transformation
 import io.konifer.infrastructure.variant.ModelFormat
 import io.konifer.infrastructure.variant.ModelTransformation
-import io.konifer.infrastructure.variant.TensorTransformation
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_BANDS
 import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
-import io.konifer.infrastructure.vips.encode.StandardVipsEncoder
+import io.konifer.infrastructure.vips.encode.constructEncoderOptions
 import io.konifer.infrastructure.vips.format
 import io.konifer.infrastructure.vips.pipeline.VipsPipelines.tensorProcessingPipeline
-import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.toByteArray
-import kotlinx.coroutines.runBlocking
 import java.lang.foreign.Arena
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,25 +47,24 @@ class VipsModelProcessor {
             )
         val result = tensorProcessingPipeline.run(arena, source, transformation)
 
-        return when (modelTransformation.modelFormat) {
+        return when (val modelFormat = modelTransformation.modelFormat) {
             is ModelFormat.Encoded -> {
-                val outputChannel = ByteChannel()
-                StandardVipsEncoder.writeToStream(
-                    arena = arena,
-                    source = result.processed,
-                    transformation = transformation,
-                    outputChannel = outputChannel,
-                )
-                ModelTransformedInput.Encoded(
-                    runBlocking { outputChannel.toByteArray() },
-                )
+                val options = constructEncoderOptions(modelFormat.format, transformation.quality.value)
+                val encoded =
+                    when (modelFormat.format) {
+                        ImageFormat.JPEG -> result.processed.jpegsaveBuffer(*options)
+                        ImageFormat.WEBP -> result.processed.webpsaveBuffer(*options)
+                        ImageFormat.PNG -> result.processed.pngsaveBuffer(*options)
+                        else -> error("Unsupported model image format: ${modelFormat.format}")
+                    }
+                ModelTransformedInput.Encoded(bytes = encoded.bytes, format = modelFormat.format)
             }
 
             is ModelFormat.Tensor -> {
                 ModelTransformedInput.Tensor(
                     ImageTensor(
                         values = normalizePixels(result.processed),
-                        shape = modelTransformation.modelFormat.layout,
+                        shape = modelFormat.layout,
                     ),
                 )
             }
@@ -122,14 +116,4 @@ class VipsModelProcessor {
     }
 
     private fun normalizeChannel(value: Int): Float = (value / SIGLIP2_SCALE) - 1.0f
-
-    private fun TensorTransformation.toTransformation(): Transformation =
-        Transformation(
-            height = height,
-            width = width,
-            fit = fit,
-            gravity = gravity,
-            colorSpace = colorSpace,
-            format = ImageFormat.PNG, // Ignored for tensor processing
-        )
 }

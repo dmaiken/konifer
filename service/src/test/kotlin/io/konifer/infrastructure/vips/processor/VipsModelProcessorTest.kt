@@ -3,7 +3,9 @@ package io.konifer.infrastructure.vips.processor
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import io.konifer.common.image.ImageFormat
-import io.konifer.infrastructure.variant.Siglip2TensorTransformation
+import io.konifer.domain.rules.LocalRuleModel
+import io.konifer.domain.rules.RuleModel
+import io.konifer.infrastructure.rules.evaluate.ModelTransformationFactory
 import io.kotest.assertions.withClue
 import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.shouldBe
@@ -56,8 +58,8 @@ class VipsModelProcessorTest {
         val tensor = process(source)
         assertBufferLayout(tensor)
 
-        val width = Siglip2TensorTransformation.width.value
-        val height = Siglip2TensorTransformation.height.value
+        val width = 224
+        val height = 224
         val planeSize = width * height
         for (y in 0 until height) {
             for (x in 0 until width) {
@@ -81,7 +83,7 @@ class VipsModelProcessorTest {
         val tensor = process(source)
         assertBufferLayout(tensor)
 
-        val planeSize = Siglip2TensorTransformation.width.value * Siglip2TensorTransformation.height.value
+        val planeSize = 224 * 224
         val opaqueChannels = floatArrayOf(NORMALIZED_128, NORMALIZED_64, NORMALIZED_32)
         for (channel in 0..2) {
             for (offset in 0 until planeSize) {
@@ -106,12 +108,19 @@ class VipsModelProcessorTest {
 
     private fun process(source: Path): ImageTensor =
         Arena.ofConfined().use { arena ->
-            processor.process(
-                arena = arena,
-                sourceFile = source,
-                sourceFormat = ImageFormat.PNG,
-                modelTransformation = Siglip2TensorTransformation,
-            )
+            val input =
+                processor.process(
+                    arena = arena,
+                    sourceFile = source,
+                    sourceFormat = ImageFormat.PNG,
+                    modelTransformation =
+                        ModelTransformationFactory.create(
+                            RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                            ImageFormat.PNG,
+                        ),
+                )
+            check(input is ModelTransformedInput.Tensor)
+            input.tensor
         }
 
     private fun writeImage(

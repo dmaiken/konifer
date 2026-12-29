@@ -13,15 +13,10 @@ import io.konifer.domain.rules.upload.DefaultRuleAction
 import io.konifer.domain.rules.upload.UploadRule
 import io.konifer.domain.rules.upload.UploadRuleset
 import io.konifer.infrastructure.rules.RuleDecisionEngine
-import io.konifer.infrastructure.rules.RuleEvaluator
-import io.konifer.infrastructure.rules.evaluate.ModelTransformationFactory
-import io.konifer.infrastructure.rules.evaluate.RuleEvaluationRouter
-import io.konifer.infrastructure.variant.Siglip2TensorTransformation
+import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
 import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
-import io.konifer.infrastructure.vips.processor.ImageTensor
 import io.konifer.infrastructure.vips.processor.PreprocessOutput
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
-import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.ktor.util.cio.readChannel
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.utils.io.copyAndClose
@@ -30,8 +25,7 @@ import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 class OriginalVariantContentService(
-    private val ruleEvaluationRouter: RuleEvaluationRouter,
-    private val vipsModelProcessor: VipsModelProcessor,
+    private val ruleDefinitionEvaluationService: Lazy<RuleDefinitionEvaluationService>,
     private val ruleDefinitionRepository: Lazy<RuleDefinitionRepository>,
     private val vipsImageProcessor: VipsImageProcessor,
 ) {
@@ -111,38 +105,17 @@ class OriginalVariantContentService(
                 .takeIf { it.isNotEmpty() }
                 ?: return Pair(RuleDefinitionsEvaluationResult.none, defaultDecision)
 
-        val modelTransformation =
-            ModelTransformationFactory.create(
-                model = model,
-                sourceFormat = sourceFormat,
-            )
-        val imageTensor =
-            withContext(Dispatchers.IO) {
-                var result: ImageTensor? = null
-                Vips.run { arena ->
-                    result =
-                        vipsModelProcessor.process(
-                            sourceFile = sourceFile,
-                            sourceFormat = sourceFormat,
-                            arena = arena,
-                            modelTransformation = Siglip2TensorTransformation,
-                        )
-                }
-                checkNotNull(result)
-            }
-
         val ruleDefinitions =
             rulesToEvaluate
+                .distinctBy { it.rule }
                 .map { ruleDefinitionRepository.value.fetch(it.rule) }
-                .distinctBy { it.name }
         val result =
-            ruleEvaluationRouter.evaluate(
-                model =
+            ruleDefinitionEvaluationService.value.evaluate(
+                sourceFile = sourceFile,
+                sourceFormat = sourceFormat,
                 ruleDefinitions = ruleDefinitions,
-                subject = imageTensor,
             )
 
-        // Iterator through rules and determine match
         return Pair(
             first = result,
             second =

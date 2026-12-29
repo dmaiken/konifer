@@ -23,8 +23,7 @@ fun variantModule(): Module =
     module {
         single<OriginalVariantContentService> {
             OriginalVariantContentService(
-                ruleEvaluationRouter = get(),
-                vipsModelProcessor = get(),
+                ruleDefinitionEvaluationService = lazy { get() },
                 ruleDefinitionRepository = lazy { get() },
                 vipsImageProcessor = get(),
             )

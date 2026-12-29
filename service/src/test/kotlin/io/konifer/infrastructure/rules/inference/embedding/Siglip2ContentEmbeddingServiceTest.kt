@@ -5,9 +5,12 @@ import app.photofox.vipsffm.Vips
 import io.konifer.ImageFactory
 import io.konifer.TestImageType
 import io.konifer.common.image.ImageFormat
+import io.konifer.domain.rules.LocalRuleModel
+import io.konifer.domain.rules.RuleModel
+import io.konifer.infrastructure.rules.evaluate.ModelTransformationFactory
 import io.konifer.infrastructure.rules.inference.OnnxSessionFactory
-import io.konifer.infrastructure.variant.Siglip2TensorTransformation
 import io.konifer.infrastructure.vips.processor.ImageTensor
+import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.kotest.matchers.collections.shouldHaveAtLeastSize
 import io.kotest.matchers.collections.shouldHaveSize
@@ -86,14 +89,20 @@ class Siglip2ContentEmbeddingServiceTest {
         val sourceFile = Files.createTempFile("siglip2-content-embedding", format.extension)
         Files.write(sourceFile, image.bytes)
         sourceFile.toFile().deleteOnExit()
-        return tensorProcessor
-            .process(
-                arena = arena,
-                sourceFile = sourceFile,
-                sourceFormat = format,
-                modelTransformation = Siglip2TensorTransformation,
-            ).also {
-                it.values.isDirect shouldBe true
-            }
+        val input =
+            tensorProcessor
+                .process(
+                    arena = arena,
+                    sourceFile = sourceFile,
+                    sourceFormat = format,
+                    modelTransformation =
+                        ModelTransformationFactory.create(
+                            RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                            format,
+                        ),
+                )
+        check(input is ModelTransformedInput.Tensor)
+        input.tensor.values.isDirect shouldBe true
+        return input.tensor
     }
 }

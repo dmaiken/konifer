@@ -1,12 +1,15 @@
 package io.konifer.infrastructure.rules.inference
 
+import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.konifer.infrastructure.rules.inference.embedding.ContentEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.RulePromptEmbeddingService
 import io.konifer.infrastructure.vips.processor.ImageTensor
+import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.doubles.plusOrMinus
@@ -46,7 +49,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = emptyList(),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
 
             result.results shouldBe emptyList()
@@ -84,7 +87,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(matchingRule, nonMatchingRule),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
 
             result.results shouldHaveSize 2
@@ -123,7 +126,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
 
             result.results
@@ -168,7 +171,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
 
             result.results
@@ -198,7 +201,7 @@ class InferenceRuleEvaluatorTest {
             shouldThrow<IllegalArgumentException> {
                 evaluator.evaluate(
                     ruleDefinitions = listOf(rule),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
             }
         }
@@ -247,7 +250,7 @@ class InferenceRuleEvaluatorTest {
             val result =
                 evaluator.evaluate(
                     ruleDefinitions = listOf(matchingRule, nonMatchingRule),
-                    subject = tensor,
+                    subject = ModelTransformedInput.Tensor(tensor),
                 )
 
             result.results shouldHaveSize 2
@@ -281,6 +284,7 @@ class InferenceRuleEvaluatorTest {
         threshold: Double,
     ): RuleDefinition =
         RuleDefinition(
+            model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
             name = RuleName(prompts.first()),
             prompts = prompts.map { RulePrompt(it) },
             threshold = RuleDefinitionThreshold(threshold),

@@ -1,7 +1,6 @@
 package io.konifer.infrastructure.rules.openai
 
 import com.openai.client.OpenAIClientAsync
-import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import com.openai.models.decisions.Decision
 import com.openai.models.decisions.DecisionCreateParams
 import com.openai.models.decisions.DecisionInputImage
@@ -22,8 +21,7 @@ import kotlinx.coroutines.future.await
 import kotlin.io.encoding.Base64
 
 class DecisionsApiRuleEvaluator(
-    // TODO: Move this into Koin
-    client: OpenAIClientAsync = OpenAIOkHttpClientAsync.fromEnv(),
+    client: OpenAIClientAsync,
 ) : RuleEvaluator<ModelTransformedInput.Encoded> {
     private val decisions = client.decisions()
 

@@ -4,6 +4,7 @@ import app.photofox.vipsffm.Vips
 import io.konifer.common.image.ImageFormat
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
+import io.konifer.infrastructure.variant.ModelTransformation
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import kotlinx.coroutines.Dispatchers
@@ -19,37 +20,51 @@ class RuleDefinitionEvaluationService(
         sourceFormat: ImageFormat,
         ruleDefinitions: List<RuleDefinition>,
     ): RuleDefinitionsEvaluationResult {
+        if (ruleDefinitions.isEmpty()) return RuleDefinitionsEvaluationResult.none
+
         val definitionsByModel = ruleDefinitions.groupBy { it.model }
+        val transformedInputs = mutableMapOf<ModelTransformation, ModelTransformedInput>()
 
         val evaluations =
             definitionsByModel.flatMap { entry ->
                 val model = entry.key
-                var transformedImage: ModelTransformedInput? = null
                 val modelTransformation =
                     ModelTransformationFactory.create(
                         model = model,
                         sourceFormat = sourceFormat,
                     )
-                withContext(Dispatchers.IO) {
-                    Vips.run { arena ->
-                        transformedImage =
-                            vipsModelProcessor.process(
-                                sourceFile = sourceFile,
-                                arena = arena,
-                                sourceFormat = sourceFormat,
-                                modelTransformation = modelTransformation,
-                            )
+                val subject =
+                    transformedInputs.getOrPut(modelTransformation) {
+                        preprocess(sourceFile, sourceFormat, modelTransformation)
                     }
-                }
 
                 ruleEvaluationRouter
                     .evaluate(
                         model = model,
                         ruleDefinitions = entry.value,
-                        subject = checkNotNull(transformedImage),
+                        subject = subject,
                     ).results
             }
 
         return RuleDefinitionsEvaluationResult(evaluations)
     }
+
+    private suspend fun preprocess(
+        sourceFile: Path,
+        sourceFormat: ImageFormat,
+        modelTransformation: ModelTransformation,
+    ): ModelTransformedInput =
+        withContext(Dispatchers.IO) {
+            var transformedImage: ModelTransformedInput? = null
+            Vips.run { arena ->
+                transformedImage =
+                    vipsModelProcessor.process(
+                        sourceFile = sourceFile,
+                        arena = arena,
+                        sourceFormat = sourceFormat,
+                        modelTransformation = modelTransformation,
+                    )
+            }
+            checkNotNull(transformedImage)
+        }
 }

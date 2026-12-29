@@ -1,7 +1,9 @@
 package io.konifer.infrastructure.rules
 
+import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.kotest.assertions.throwables.shouldThrow
@@ -60,6 +62,7 @@ class ConfigurationRuleDefinitionRepositoryTest {
         prompts: List<String>,
     ): RuleDefinition =
         RuleDefinition(
+            model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
             name = RuleName(name),
             prompts = prompts.map { RulePrompt(it) },
             threshold = RuleDefinitionThreshold(0.8),

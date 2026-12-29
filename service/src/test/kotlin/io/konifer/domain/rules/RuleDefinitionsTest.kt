@@ -14,6 +14,7 @@ class RuleDefinitionsTest {
         val definitions =
             List(11) {
                 RuleDefinition(
+                    model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                     name = RuleName("test-rule"),
                     prompts = listOf(RulePrompt("prompt-$it")),
                     threshold = RuleDefinitionThreshold(0.5),
@@ -38,6 +39,7 @@ class RuleDefinitionsTest {
         val definitions =
             List(definitionAmount) {
                 RuleDefinition(
+                    model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                     name = RuleName("test-rule"),
                     prompts = listOf(RulePrompt("prompt-$it")),
                     threshold = RuleDefinitionThreshold(0.5),

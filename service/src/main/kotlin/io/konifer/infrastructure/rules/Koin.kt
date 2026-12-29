@@ -1,13 +1,17 @@
 package io.konifer.infrastructure.rules
 
 import ai.onnxruntime.OrtEnvironment
+import com.openai.client.OpenAIClientAsync
+import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import io.konifer.application.usecase.evaluate.EvaluateRuleDefinitionUseCase
 import io.konifer.domain.ports.RuleDefinitionRepository
 import io.konifer.domain.ports.RuleEvaluationProcessor
 import io.konifer.domain.rules.RuleDefinition
+import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.datastore.DataStoreProvider
 import io.konifer.infrastructure.rules.evaluate.ChannelRuleEvaluationProcessor
 import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
+import io.konifer.infrastructure.rules.evaluate.RuleEvaluationRouter
 import io.konifer.infrastructure.rules.inference.InferenceRuleEvaluator
 import io.konifer.infrastructure.rules.inference.OnnxSessionFactory
 import io.konifer.infrastructure.rules.inference.Siglip2LogitSimilarityScorer
@@ -19,6 +23,7 @@ import io.konifer.infrastructure.rules.inference.embedding.PostgresEmbeddingCach
 import io.konifer.infrastructure.rules.inference.embedding.RulePromptEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.Siglip2ContentEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.Siglip2RulePromptEmbeddingService
+import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
 import io.konifer.infrastructure.work.synchronousChannel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.createdAtStart
@@ -38,41 +43,55 @@ fun rulesModule(
         single<RuleDefinitionRepository> {
             ConfigurationRuleDefinitionRepository(ruleDefinitions)
         }
-        when (dataStoreProvider) {
-            DataStoreProvider.IN_MEMORY -> single<InMemoryEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
-            DataStoreProvider.POSTGRES -> single<PostgresEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
+        val localDefinitions = ruleDefinitions.filter { it.model is RuleModel.Local }
+        val supportsLocalEvaluation = localDefinitions.isNotEmpty() || shouldEnableEvaluationApi
+        if (supportsLocalEvaluation) {
+            when (dataStoreProvider) {
+                DataStoreProvider.IN_MEMORY -> single<InMemoryEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
+                DataStoreProvider.POSTGRES -> single<PostgresEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
+            }
+            single<Siglip2LogitSimilarityScorer>() bind SimilarityScorer::class
+            single<InferenceRuleEvaluator>()
+            val ortEnvironment = OrtEnvironment.getEnvironment()
+            single<OnnxSessionFactory> {
+                OnnxSessionFactory(ortEnvironment)
+            } withOptions {
+                createdAtStart()
+            }
+            single<Siglip2ContentEmbeddingService> {
+                Siglip2ContentEmbeddingService(
+                    ortEnvironment = ortEnvironment,
+                    onnxSessionFactory = get(),
+                )
+            } withOptions {
+                bindType<ContentEmbeddingService>()
+                createdAtStart()
+                onClose { service -> service?.close() }
+            }
+            single<RulePromptEmbeddingService> {
+                Siglip2RulePromptEmbeddingService(
+                    ortEnvironment = ortEnvironment,
+                    onnxSessionFactory = get(),
+                    ruleDefinitions = localDefinitions,
+                    embeddingCacheRepository = get(),
+                    allowEmbeddingCacheMiss = shouldEnableEvaluationApi,
+                )
+            } withOptions {
+                createdAtStart()
+                onClose { service -> (service as? AutoCloseable)?.close() }
+            }
         }
-
-        single<Siglip2LogitSimilarityScorer>() bind SimilarityScorer::class
-        single<InferenceRuleEvaluator>() bind RuleEvaluator::class
-        val ortEnvironment = OrtEnvironment.getEnvironment()
-        single<OnnxSessionFactory> {
-            OnnxSessionFactory(ortEnvironment)
-        } withOptions {
-            createdAtStart()
+        single<OpenAIClientAsync> { OpenAIOkHttpClientAsync.fromEnv() } withOptions {
+            onClose { client -> client?.close() }
         }
-        single<Siglip2ContentEmbeddingService> {
-            Siglip2ContentEmbeddingService(
-                ortEnvironment = ortEnvironment,
-                onnxSessionFactory = get(),
+        single<DecisionsApiRuleEvaluator>()
+        single<RuleEvaluationRouter> {
+            RuleEvaluationRouter(
+                inferenceRuleEvaluator = if (supportsLocalEvaluation) lazy { get() } else null,
+                decisionsApiRuleEvaluator = lazy { get() },
             )
-        } withOptions {
-            bindType<ContentEmbeddingService>()
-            createdAtStart()
-            onClose { service -> service?.close() }
         }
-        single<RulePromptEmbeddingService> {
-            Siglip2RulePromptEmbeddingService(
-                ortEnvironment = ortEnvironment,
-                onnxSessionFactory = get(),
-                ruleDefinitions = ruleDefinitions,
-                embeddingCacheRepository = get(),
-                allowEmbeddingCacheMiss = shouldEnableEvaluationApi,
-            )
-        } withOptions {
-            createdAtStart()
-            onClose { service -> (service as? AutoCloseable)?.close() }
-        }
+        single<RuleDefinitionEvaluationService>()
         if (shouldEnableEvaluationApi) {
             single<EvaluateRuleDefinitionUseCase>()
             single<ChannelRuleEvaluationProcessor> {
@@ -80,6 +99,5 @@ fun rulesModule(
                     highPriorityChannel = get(synchronousChannel),
                 )
             } bind RuleEvaluationProcessor::class
-            single<RuleDefinitionEvaluationService>()
         }
     }

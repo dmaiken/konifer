@@ -3,10 +3,12 @@ package io.konifer.infrastructure.rules
 import io.konifer.domain.asset.AssetLabels
 import io.konifer.domain.asset.toAssetLabels
 import io.konifer.domain.rules.EvaluationScore
+import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleEvaluationResult
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.konifer.domain.rules.RuleViolationResponse
@@ -56,6 +58,7 @@ class RuleDecisionEngineTest {
             )
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("phone"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -99,6 +102,7 @@ class RuleDecisionEngineTest {
     fun `returns accept decision when rules match`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -139,6 +143,7 @@ class RuleDecisionEngineTest {
     fun `returns reject decision when rules match`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -175,6 +180,7 @@ class RuleDecisionEngineTest {
     fun `returns accept decision when rules do not match and default is accept`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -211,6 +217,7 @@ class RuleDecisionEngineTest {
     fun `returns reject decision when rules do not match and default is reject`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -247,6 +254,7 @@ class RuleDecisionEngineTest {
     fun `returns label decision when rules match`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -283,12 +291,14 @@ class RuleDecisionEngineTest {
     fun `labels are merged in order when multiple rules match`() {
         val ruleDefinition1 =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
             )
         val ruleDefinition2 =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("cats only"),
                 prompts = listOf(RulePrompt("hello again")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -339,6 +349,7 @@ class RuleDecisionEngineTest {
     fun `when label rule does not match then no labals are applied`() {
         val ruleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("dogs only"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -376,12 +387,14 @@ class RuleDecisionEngineTest {
     fun `can decision on both accept and label rules`() {
         val labelDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("label rule"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
             )
         val acceptDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("accept rule"),
                 prompts = listOf(RulePrompt("hello again")),
                 threshold = RuleDefinitionThreshold(0.85),
@@ -436,12 +449,14 @@ class RuleDecisionEngineTest {
     fun `labels are applied when reject rule fails`() {
         val labelDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("label rule"),
                 prompts = listOf(RulePrompt("hello")),
                 threshold = RuleDefinitionThreshold(0.85),
             )
         val rejectDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("reject rule"),
                 prompts = listOf(RulePrompt("hello again")),
                 threshold = RuleDefinitionThreshold(0.85),

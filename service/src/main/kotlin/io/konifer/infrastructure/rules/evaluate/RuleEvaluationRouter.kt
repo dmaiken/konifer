@@ -9,7 +9,7 @@ import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 
 class RuleEvaluationRouter(
     private val inferenceRuleEvaluator: Lazy<InferenceRuleEvaluator>?,
-    private val decisionsApiRuleEvaluator: DecisionsApiRuleEvaluator?,
+    private val decisionsApiRuleEvaluator: Lazy<DecisionsApiRuleEvaluator>,
 ) {
     suspend fun evaluate(
         model: RuleModel,
@@ -24,7 +24,7 @@ class RuleEvaluationRouter(
 
             is RuleModel.OpenAi -> {
                 check(subject is ModelTransformedInput.Encoded) { "OpenAI evaluation requires an encoded image" }
-                checkNotNull(decisionsApiRuleEvaluator).evaluate(ruleDefinitions, subject)
+                decisionsApiRuleEvaluator.value.evaluate(ruleDefinitions, subject)
             }
 
             RuleModel.Unspecified -> {
