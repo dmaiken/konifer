@@ -42,6 +42,8 @@ huggingface-tokenizers-version = "0.41.0"
 maven-publish-version = "0.37.0"
 netty-version = "4.2.22.Final"
 openai-version = "5.0.0"
+wiremock-version = "3.13.3"
+openapi-validator-version = "3.0.0"
 
 [libraries]
 jooq = { module = "org.jooq:jooq", version.ref = "jooq-version" }
@@ -128,6 +130,8 @@ huggingface-tokenizers = {  module = "ai.djl.huggingface:tokenizers", version.re
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty-version" }
 
 openai = { module = "com.openai:openai-java", version.ref = "openai-version" }
+wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock-version" }
+openapi-validator = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "openapi-validator-version" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }

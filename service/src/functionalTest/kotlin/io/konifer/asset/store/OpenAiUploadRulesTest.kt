@@ -229,7 +229,6 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
     private fun exerciseOpenAiRules(enableApi: Boolean) {
         val imageProcessor = spyk(VipsImageProcessor())
         DecisionsStub().use { stub ->
-            val requests = stub.requests
             val clientCreations = stub.clientCreations
             testInMemory(
                 configuration = configuration(enableApi),
@@ -259,6 +258,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 clientCreations.get() shouldBe 1
             }
             verify(exactly = 1) { imageProcessor.preprocess(any(), any(), any(), any(), any()) }
+            val requests = stub.requests
             requests.size shouldBe (if (enableApi) 3 else 2)
             if (enableApi) {
                 requests.first().getValue("questions").jsonArray.map {
@@ -292,7 +292,12 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
     @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
     fun `Decisions deadline aborts a delayed upload without persisting it`() {
         DecisionsStub().use { stub ->
-            stub.reply = Reply(200, "{}", delayMillis = 8000)
+            stub.reply =
+                Reply.success(
+                    "test-decisions-model",
+                    """[{"type":"predicate","name":"remote-tree","probability":0.9}]""",
+                    delayMillis = 8000,
+                )
             val shortDeadline =
                 module {
                     single<DecisionsApiRuleEvaluator> { DecisionsApiRuleEvaluator(get(), 5.seconds) }
@@ -340,9 +345,9 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     stub.requests.size shouldBe before + 3
                 }
                 stub.reply =
-                    Reply(
-                        200,
-                        """{"answers":[{"type":"predicate","name":"remote-tree","probability":1.0},{"type":"refusal","name":"other"}]}""",
+                    Reply.success(
+                        "test-decisions-model",
+                        """[{"type":"predicate","name":"remote-tree","probability":1.0},{"type":"refusal","name":"other"}]""",
                     )
                 evaluate(remote, remote.copy(name = "other")).shouldHaveHttpError(422).code shouldBe ErrorCode.RULE_EVALUATION_REFUSED
                 stub.reply = null
@@ -364,18 +369,18 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
     private val failures =
         listOf(
-            Reply(200, """{"answers":[{"name":"remote-tree","type":"refusal"}]}""") to refused,
-            Reply(200, """{"answers":[{"type":"choice","name":"remote-tree"}]}""") to invalid,
-            Reply(200, """{"answers":[{"type":"predicate","name":"remote-tree"}]}""") to invalid,
-            Reply(200, """{"answers":[null]}""") to invalid,
-            Reply(200, "{}") to invalid,
-            Reply(200, "null") to invalid,
-            Reply(200, "private malformed response") to invalid,
-            Reply(400, """{"error":{"message":"private model details"}}""") to invalid,
-            Reply(401, """{"error":{"message":"private credentials"}}""") to unavailable,
-            Reply(429, """{"error":{"message":"private quota"}}""") to unavailable,
-            Reply(500, """{"error":{"message":"private failure"}}""") to unavailable,
-            Reply(504, """{"error":{"message":"private failure"}}""") to timeout,
+            Reply.success("test-decisions-model", """[{"name":"remote-tree","type":"refusal"}]""") to refused,
+            Reply.invalidResponse(200, """{"answers":[{"type":"choice","name":"remote-tree"}]}""") to invalid,
+            Reply.invalidResponse(200, """{"answers":[{"type":"predicate","name":"remote-tree"}]}""") to invalid,
+            Reply.invalidResponse(200, """{"answers":[null]}""") to invalid,
+            Reply.invalidResponse(200, "{}") to invalid,
+            Reply.invalidResponse(200, "null") to invalid,
+            Reply.invalidResponse(200, "private malformed response") to invalid,
+            Reply.invalidResponse(400, """{"error":{"message":"private model details"}}""") to invalid,
+            Reply.invalidResponse(401, """{"error":{"message":"private credentials"}}""") to unavailable,
+            Reply.invalidResponse(429, """{"error":{"message":"private quota"}}""") to unavailable,
+            Reply.invalidResponse(500, """{"error":{"message":"private failure"}}""") to unavailable,
+            Reply.invalidResponse(504, """{"error":{"message":"private failure"}}""") to timeout,
         )
 
     private suspend fun KoniferTestScope.verifyEvaluationApi(

@@ -147,6 +147,8 @@ val functionalTest =
             implementation(testFixtures(project()))
             implementation(project(":common"))
             implementation(project(":client"))
+            implementation(libs.wiremock.standalone)
+            implementation(libs.openapi.validator)
         }
 
         targets.configureEach {

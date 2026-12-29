@@ -38,6 +38,8 @@ import org.koin.dsl.module
 import org.koin.plugin.module.dsl.single
 import org.koin.core.module.dsl.bind as bindType
 
+private val logger = KtorSimpleLogger("io.konifer.infrastructure.rules")
+
 fun rulesModule(
     ruleDefinitions: List<RuleDefinition>,
     dataStoreProvider: DataStoreProvider,
@@ -52,7 +54,9 @@ fun rulesModule(
                 null
             }
         if (hasConfiguredOpenAiRules && openAiApiKey == null) {
-            throw ApplicationConfigurationException("OPENAI_API_KEY is required when OpenAI rules are configured")
+            throw ApplicationConfigurationException(
+                "${EnvironmentVariable.OPENAI_API_KEY.name} is required when OpenAI rules are configured",
+            )
         }
 
         single<RuleDefinitionRepository> {
@@ -67,7 +71,7 @@ fun rulesModule(
         }
         if (shouldEnableEvaluationApi && !supportsLocalEvaluation && openAiApiKey == null) {
             throw ApplicationConfigurationException(
-                "Rule evaluation API requires a readable SigLIP2 model pack or OPENAI_API_KEY",
+                "Rule evaluation API requires a readable SigLIP2 model pack or ${EnvironmentVariable.OPENAI_API_KEY.name}",
             )
         }
 
@@ -77,9 +81,8 @@ fun rulesModule(
         if (openAiApiKey != null) {
             includes(openAiRulesModule(openAiApiKey))
         }
-        KtorSimpleLogger("io.konifer.infrastructure.rules").info(
-            "Rule evaluation enabled providers: local=$supportsLocalEvaluation, openai=${openAiApiKey != null}",
-        )
+        logger.info("Rule evaluation enabled providers: local=$supportsLocalEvaluation, openai=${openAiApiKey != null}")
+
         single<RuleEvaluationRouter> {
             RuleEvaluationRouter(
                 inferenceRuleEvaluator = if (supportsLocalEvaluation) lazy { get() } else null,

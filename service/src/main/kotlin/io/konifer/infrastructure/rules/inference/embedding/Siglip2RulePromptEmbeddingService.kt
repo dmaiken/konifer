@@ -181,14 +181,15 @@ class Siglip2RulePromptEmbeddingService(
             prompts
                 .chunked(EMBEDDING_BATCH_SIZE)
                 .forEach { batch ->
-                    (val value, val duration) = measureTimedValue {
-                        generateBatch(
-                            ortEnvironment = ortEnvironment,
-                            ortSession = session,
-                            tokenizer = tokenizer,
-                            prompts = batch,
-                        )
-                    }
+                    (val value, val duration) =
+                        measureTimedValue {
+                            generateBatch(
+                                ortEnvironment = ortEnvironment,
+                                ortSession = session,
+                                tokenizer = tokenizer,
+                                prompts = batch,
+                            )
+                        }
 
                     embeddingCacheRepository.storeAll(
                         embeddingModel = EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT,
