@@ -14,8 +14,8 @@ import io.konifer.common.http.RuleProvider
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
 import io.konifer.infrastructure.asset.ExternalSourceResolver
+import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
 import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
-import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
 import io.konifer.infrastructure.rules.openai.DecisionsClient
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
@@ -43,6 +43,8 @@ import org.junitpioneer.jupiter.ClearEnvironmentVariable
 import org.junitpioneer.jupiter.SetEnvironmentVariable
 import org.koin.dsl.module
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.seconds
@@ -294,7 +296,50 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
     @Test
     @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
-    fun `Decisions deadline aborts a delayed upload without persisting it`() {
+    fun `model batches run concurrently and the API returns rules in submission order`() {
+        val secondBatchArrived = CountDownLatch(1)
+        DecisionsStub { request ->
+            val model = request.getValue("model").jsonPrimitive.content
+            when (model) {
+                "first-model" -> {
+                    check(secondBatchArrived.await(5, TimeUnit.SECONDS)) { "Expected both model requests to be in flight" }
+                    Reply.success(
+                        model,
+                        """[{"type":"predicate","name":"third","probability":0.9},{"type":"predicate","name":"first","probability":0.9}]""",
+                        delayMillis = 300,
+                    )
+                }
+
+                "second-model" -> {
+                    secondBatchArrived.countDown()
+                    Reply.success(model, """[{"type":"predicate","name":"second","probability":0.9}]""")
+                }
+
+                else -> {
+                    error("Unexpected model $model")
+                }
+            }
+        }.use { stub ->
+            testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule)) {
+                val (bytes, attributes) = ImageFactory.testImage()
+                val first = RuleDefinitionRequest("first", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "first-model")
+                val rules = listOf(first, first.copy(name = "second", model = "second-model"), first.copy(name = "third"))
+                val result =
+                    konifer()
+                        .evaluateRules(
+                            format = attributes.format,
+                            bytes = bytes,
+                            request = EvaluateRuleDefinitionsRequest(definitions = rules),
+                        ).shouldBeSuccessful()
+                result.body.results.map { it.name } shouldBe rules.map { it.name }
+                stub.requests.size shouldBe 2
+            }
+        }
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `overall deadline aborts evaluation and upload without persisting an asset`() {
         DecisionsStub().use { stub ->
             stub.reply =
                 Reply.success(
@@ -304,11 +349,19 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 )
             val shortDeadline =
                 module {
-                    single<DecisionsApiRuleEvaluator> { DecisionsApiRuleEvaluator(get(), 5.seconds) }
+                    single { RuleDefinitionEvaluationService(get(), get(), evaluationTimeout = 5.seconds) }
                 }
             testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule, shortDeadline)) {
                 val (bytes, attributes) = ImageFactory.testImage()
                 val client = konifer()
+                val rule = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "gpt-6-luna")
+                val evaluationError =
+                    client.evaluateRules(
+                        format = attributes.format,
+                        bytes = bytes,
+                        request = EvaluateRuleDefinitionsRequest(definitions = listOf(rule)),
+                    ) shouldHaveHttpError 504
+                evaluationError.code shouldBe ErrorCode.RULE_EVALUATION_TIMEOUT
                 val error =
                     client.storeAsset(
                         path = "blocked/tree",
@@ -318,7 +371,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     ) shouldHaveHttpError 504
                 error.code shouldBe ErrorCode.RULE_EVALUATION_TIMEOUT
                 client.fetchAssetInfo("blocked/tree") shouldHaveHttpError 404
-                stub.requests.size shouldBe 1
+                stub.requests.size shouldBe 2
             }
         }
     }

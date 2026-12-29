@@ -40,12 +40,13 @@ import org.koin.ktor.ext.getKoin
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 
 @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
 class OpenAiCancellationTest : BaseFunctionalTest() {
     @Test
-    fun `closing the evaluation connection cancels the outbound Decisions call`() =
+    fun `closing the evaluation connection cancels all in flight Decisions calls`() =
         withServer { client, _, upstream ->
             val (bytes, attributes) = ImageFactory.testImage()
             val firstRule = RuleDefinitionRequest("tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "first-model")
@@ -58,7 +59,7 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
                             .withDefinitions(listOf(firstRule, firstRule.copy(name = "other", model = "second-model")))
                             .evaluate()
                     }
-                upstream.verifyCancellation { request.cancelAndJoin() }
+                upstream.verifyCancellation("first-model", "second-model") { request.cancelAndJoin() }
 
                 val next =
                     async {
@@ -90,7 +91,7 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
                     launch {
                         store.handleFromUpload(CompletableDeferred(StoreAssetRequest()), container, "/assets/cancellation/tree")
                     }
-                upstream.verifyCancellation {
+                upstream.verifyCancellation("test-decisions-model") {
                     Files.exists(container.getTemporaryFile()) shouldBe true
                     request.cancelAndJoin()
                 }
@@ -102,7 +103,7 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
 
     private fun withServer(test: suspend (KoniferClient, StoreNewAssetUseCase, ServerSocket) -> Unit) =
         runBlocking {
-            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { upstream ->
+            ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).use { upstream ->
                 upstream.soTimeout = 10_000
                 val upstreamModule =
                     module {
@@ -171,15 +172,30 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
             }
         }
 
-    // Leave the request unanswered so an EOF can only come from closing the in-flight call.
-    private suspend fun ServerSocket.verifyCancellation(cancel: suspend () -> Unit) {
+    // Leave the requests unanswered so EOF can only come from closing the in-flight calls.
+    private suspend fun ServerSocket.verifyCancellation(
+        vararg expectedModels: String,
+        cancel: suspend () -> Unit,
+    ) {
         withContext(Dispatchers.IO) {
-            accept().use { socket ->
-                socket.soTimeout = 10_000
-                val input = socket.getInputStream().buffered()
-                input.readDecisionsRequest()
+            val sockets = mutableListOf<Socket>()
+            try {
+                val inputs =
+                    expectedModels.map {
+                        val socket = accept()
+                        sockets.add(socket)
+                        socket.soTimeout = 10_000
+                        socket.getInputStream().buffered()
+                    }
+                inputs
+                    .map { input ->
+                        val body = Json.parseToJsonElement(input.readDecisionsRequest()).jsonObject
+                        body.getValue("model").jsonPrimitive.content
+                    }.toSet() shouldBe expectedModels.toSet()
                 cancel()
-                input.read() shouldBe -1
+                inputs.forEach { it.read() shouldBe -1 }
+            } finally {
+                sockets.forEach { it.close() }
             }
         }
     }

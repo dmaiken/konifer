@@ -88,7 +88,7 @@ fun rulesModule(
                 decisionsApiRuleEvaluator = if (openAiApiKey != null) lazy { get() } else null,
             )
         }
-        single<RuleDefinitionEvaluationService>()
+        single { RuleDefinitionEvaluationService(get(), get()) }
         if (shouldEnableEvaluationApi) {
             single<EvaluateRuleDefinitionUseCase>()
             single<ChannelRuleEvaluationProcessor> {

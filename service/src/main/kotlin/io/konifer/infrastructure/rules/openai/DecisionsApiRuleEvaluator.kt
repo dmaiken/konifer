@@ -9,7 +9,6 @@ import com.openai.models.decisions.DecisionInputImage
 import com.openai.models.decisions.DecisionInputItem
 import com.openai.models.decisions.DecisionInputMessage
 import com.openai.models.decisions.DecisionInputPart
-import io.konifer.domain.rules.InvalidRuleEvaluationResponseException
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleEvaluationException
@@ -19,9 +18,7 @@ import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.rules.RuleEvaluator
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.ktor.util.logging.KtorSimpleLogger
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
@@ -36,25 +33,16 @@ class DecisionsApiRuleEvaluator(
     override suspend fun evaluate(
         ruleDefinitions: List<RuleDefinition>,
         subject: ModelTransformedInput.Encoded,
-    ): RuleDefinitionsEvaluationResult =
-        coroutineScope {
-            require(ruleDefinitions.all { it.model is RuleModel.OpenAi }) {
-                "All rule definitions must be OpenAi"
-            }
-
-            val evaluations =
-                ruleDefinitions
-                    .groupBy { (it.model as RuleModel.OpenAi).modelId }
-                    .map { [model, definitions] ->
-                        async {
-                            ensureActive()
-                            val request = createDecisionsRequest(subject, definitions, model)
-                            evaluateBatch(request, definitions)
-                        }
-                    }.awaitAll()
-
-            RuleDefinitionsEvaluationResult(evaluations.flatten())
+    ): RuleDefinitionsEvaluationResult {
+        val model = ruleDefinitions.firstOrNull()?.model ?: return RuleDefinitionsEvaluationResult.none
+        require(model is RuleModel.OpenAi) { "The model must be an OpenAI model" }
+        require(ruleDefinitions.all { it.model == model }) {
+            "All rule definitions must use the requested OpenAI model"
         }
+        currentCoroutineContext().ensureActive()
+        val request = createDecisionsRequest(subject, ruleDefinitions, model.modelId)
+        return RuleDefinitionsEvaluationResult(evaluateBatch(request, ruleDefinitions))
+    }
 
     private suspend fun evaluateBatch(
         request: DecisionCreateParams,
@@ -70,8 +58,8 @@ class DecisionsApiRuleEvaluator(
 
     private fun HttpResponseFor<Decision>.evaluateAnswers(definitions: List<RuleDefinition>): List<RuleEvaluationResult> =
         try {
-            val decision: Decision? = parse()
-            val answers = decision?.answersOrThrow() ?: throw InvalidRuleEvaluationResponseException()
+            val decision: Decision = parse()
+            val answers = decision.answersOrThrow()
             answers.toRuleResults(definitions)
         } catch (e: OpenAIException) {
             throw translateFailure(e, statusCode(), requestId().orElse(null))

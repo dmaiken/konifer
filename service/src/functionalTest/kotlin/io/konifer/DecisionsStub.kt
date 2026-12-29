@@ -21,7 +21,9 @@ import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 import java.util.concurrent.atomic.AtomicInteger
 
-class DecisionsStub : AutoCloseable {
+class DecisionsStub(
+    private val respond: ((JsonObject) -> Reply)? = null,
+) : AutoCloseable {
     class Reply private constructor(
         val status: Int,
         val body: String,
@@ -60,7 +62,8 @@ class DecisionsStub : AutoCloseable {
         override fun applyGlobally(): Boolean = false
 
         override fun transform(serveEvent: ServeEvent): ResponseDefinition {
-            val response = reply ?: success(Json.parseToJsonElement(serveEvent.request.bodyAsString).jsonObject)
+            val request = Json.parseToJsonElement(serveEvent.request.bodyAsString).jsonObject
+            val response = reply ?: respond?.invoke(request) ?: success(request)
             return aResponse()
                 .withStatus(response.status)
                 .withBody(response.body)

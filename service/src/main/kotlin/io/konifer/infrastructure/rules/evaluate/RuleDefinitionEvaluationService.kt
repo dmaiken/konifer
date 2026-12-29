@@ -4,18 +4,28 @@ import app.photofox.vipsffm.Vips
 import io.konifer.common.image.ImageFormat
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
+import io.konifer.domain.rules.RuleEvaluationTimeoutException
+import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.variant.ModelTransformation
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 class RuleDefinitionEvaluationService(
     private val ruleEvaluationRouter: RuleEvaluationRouter,
     private val vipsModelProcessor: VipsModelProcessor,
+    private val evaluationTimeout: Duration = 30.seconds,
+    private val preprocessingDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     suspend fun evaluate(
         sourceFile: Path,
@@ -26,40 +36,45 @@ class RuleDefinitionEvaluationService(
 
         val definitionsByModel = ruleDefinitions.groupBy { it.model }
         definitionsByModel.keys.forEach(ruleEvaluationRouter::requireAvailable)
-        val transformedInputs = mutableMapOf<ModelTransformation, ModelTransformedInput>()
-
-        val evaluations =
-            definitionsByModel.flatMap { entry ->
-                currentCoroutineContext().ensureActive()
-                val model = entry.key
-                val modelTransformation =
-                    ModelTransformationFactory.create(
-                        model = model,
-                        sourceFormat = sourceFormat,
-                    )
-                val subject =
-                    transformedInputs.getOrPut(modelTransformation) {
-                        preprocess(sourceFile, sourceFormat, modelTransformation)
-                    }
-
-                currentCoroutineContext().ensureActive()
-                ruleEvaluationRouter
-                    .evaluate(
-                        model = model,
-                        ruleDefinitions = entry.value,
-                        subject = subject,
-                    ).results
-            }
-
-        return RuleDefinitionsEvaluationResult(evaluations)
+        return if (definitionsByModel.keys.any { it is RuleModel.OpenAi }) {
+            withTimeoutOrNull(evaluationTimeout) {
+                evaluateBatches(sourceFile, sourceFormat, definitionsByModel)
+            } ?: throw RuleEvaluationTimeoutException()
+        } else {
+            evaluateBatches(sourceFile, sourceFormat, definitionsByModel)
+        }
     }
+
+    private suspend fun evaluateBatches(
+        sourceFile: Path,
+        sourceFormat: ImageFormat,
+        definitionsByModel: Map<RuleModel, List<RuleDefinition>>,
+    ): RuleDefinitionsEvaluationResult =
+        coroutineScope {
+            val transformations = definitionsByModel.keys.associateWith { ModelTransformationFactory.create(it, sourceFormat) }
+            val inputs =
+                transformations.values.distinct().associateWith { transformation ->
+                    async { preprocess(sourceFile, sourceFormat, transformation) }
+                }
+            val evaluations =
+                definitionsByModel
+                    .map { [model, definitions] ->
+                        async {
+                            val subject = inputs.getValue(transformations.getValue(model)).await()
+                            ensureActive()
+                            ruleEvaluationRouter.evaluate(model, definitions, subject).results
+                        }
+                    }.awaitAll()
+                    .flatten()
+            RuleDefinitionsEvaluationResult(evaluations)
+        }
 
     private suspend fun preprocess(
         sourceFile: Path,
         sourceFormat: ImageFormat,
         modelTransformation: ModelTransformation,
     ): ModelTransformedInput =
-        withContext(Dispatchers.IO) {
+        withContext(preprocessingDispatcher) {
             var transformedImage: ModelTransformedInput? = null
             Vips.run { arena ->
                 transformedImage =
