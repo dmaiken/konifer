@@ -75,17 +75,38 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         }
     }
 
-    @Test
-    @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
-    fun `evaluation API requires at least one provider`(
+    @ParameterizedTest
+    @ValueSource(strings = ["", ", providers = [local]", ", providers = [local, openai]"])
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `API requiring local evaluation fails without models even with an OpenAI key`(
+        providers: String,
         @TempDir directory: Path,
     ) {
         mockkObject(Siglip2ModelFiles) {
             every { Siglip2ModelFiles.modelDir() } returns directory
-            testInMemoryHandle(configuration = "api.rule-evaluation.enabled = true").use { handle ->
+            testInMemoryHandle(configuration = "api.rule-evaluation { enabled = true$providers }").use { handle ->
                 shouldThrow<ApplicationConfigurationException> { handle.start() }.message shouldBe
-                    "Rule evaluation API requires a readable SigLIP2 model pack or OPENAI_API_KEY"
+                    "Local rules require a complete, readable SigLIP2 model pack in $directory"
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["[openai]", "[local, openai]"])
+    @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
+    fun `API requiring OpenAI fails without a key even with models present`(providers: String) {
+        testInMemoryHandle(configuration = "api.rule-evaluation { enabled = true, providers = $providers }").use { handle ->
+            shouldThrow<ApplicationConfigurationException> { handle.start() }.message shouldBe
+                "OPENAI_API_KEY is required when OpenAI rules are configured"
+        }
+    }
+
+    @Test
+    @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
+    fun `disabled API does not require providers`() {
+        mockkObject(Siglip2ModelFiles) {
+            testInMemoryHandle(configuration = "api.rule-evaluation { enabled = false, providers = [local, openai] }").use { it.start() }
+            verify(exactly = 0) { Siglip2ModelFiles.modelDir() }
         }
     }
 
@@ -168,9 +189,78 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                             ),
                     ) shouldHaveHttpError 400
             code shouldBe ErrorCode.INVALID_REQUEST
-            message shouldBe "OpenAI rule evaluation is not configured"
+            message shouldBe "OpenAI rule evaluation is not enabled for the Rule Evaluation API"
         }
         verify(exactly = 0) { modelProcessor.process(any(), any(), any(), any()) }
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `default API denies paid requests even with OpenAI upload rules and a key`() {
+        val processor = spyk(VipsModelProcessor())
+        val local = RuleDefinitionRequest("tree", listOf("tree"), 0.5)
+        val remote = RuleDefinitionRequest("remote", listOf("tree"), 0.5, RuleProvider.OPEN_AI, "gpt-6-luna")
+        DecisionsStub().use { stub ->
+            mockkObject(ExternalSourceResolver) {
+                testInMemory(
+                    configuration = configuration(true, providers = null),
+                    modules = listOf(stub.clientModule, module { single<VipsModelProcessor> { processor } }),
+                ) {
+                    val client = konifer()
+                    val (bytes, attributes) = ImageFactory.testImage()
+                    for (definitions in listOf(listOf(remote), listOf(local, remote))) {
+                        val request = EvaluateRuleDefinitionsRequest(definitions = definitions)
+                        val external = request.copy(source = AssetSourceRequest(http = HttpSource("http://127.0.0.1/image.jpg")))
+                        for (response in listOf(
+                            client.evaluateRules(format = attributes.format, bytes = bytes, request = request),
+                            client.evaluateRules(external),
+                        )) {
+                            (response shouldHaveHttpError 400).code shouldBe ErrorCode.INVALID_REQUEST
+                        }
+                    }
+                    verify(exactly = 0) { ExternalSourceResolver.resolve(any()) }
+                    verify(exactly = 0) { processor.process(any(), any(), any(), any()) }
+                    stub.clientCreations.get() shouldBe 0
+                    stub.requests.size shouldBe 0
+                    client.storeAsset("allowed/tree", attributes.format, StoreAssetRequest(), bytes).shouldBeSuccessful()
+                    stub.requests.size shouldBe 1
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["[openai]", "[local, openai]"])
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `local upload rules remain independent of API providers`(providers: String) {
+        val config =
+            """
+            api.rule-evaluation { enabled = true, providers = $providers }
+            rule-definitions.tree { prompts = ["tree"], threshold = 0.0 }
+            paths."/local/**".upload-ruleset { default = reject, accept-rules = [{ rule = tree }] }
+            """.trimIndent()
+        DecisionsStub().use { stub ->
+            testInMemory(configuration = config, modules = listOf(stub.clientModule)) {
+                val client = konifer()
+                val (bytes, attributes) = ImageFactory.testImage()
+                client.storeAsset("local/tree", attributes.format, StoreAssetRequest(), bytes).shouldBeSuccessful()
+                val local = RuleDefinitionRequest("tree", listOf("tree"), 0.5)
+                val remote = RuleDefinitionRequest("remote", listOf("tree"), 0.5, RuleProvider.OPEN_AI, "gpt-6-luna")
+                val request = EvaluateRuleDefinitionsRequest(definitions = listOf(remote, local))
+                val response = client.evaluateRules(format = attributes.format, bytes = bytes, request = request)
+                if (providers == "[openai]") {
+                    (response shouldHaveHttpError 400).code shouldBe ErrorCode.INVALID_REQUEST
+                    stub.clientCreations.get() shouldBe 0
+                    stub.requests.size shouldBe 0
+                } else {
+                    response
+                        .shouldBeSuccessful()
+                        .body.results
+                        .map { it.name } shouldBe listOf("remote", "tree")
+                    stub.requests.size shouldBe 1
+                }
+            }
+        }
     }
 
     @Test
@@ -474,7 +564,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             for (rules in listOf(listOf(local), listOf(local.copy(provider = RuleProvider.LOCAL)), listOf(remote, local))) {
                 (val message, val code) = evaluate(rules) shouldHaveHttpError 400
                 code shouldBe ErrorCode.INVALID_REQUEST
-                message shouldBe "Local rule evaluation is not configured"
+                message shouldBe "Local rule evaluation is not enabled for the Rule Evaluation API"
             }
             clientCreations.get() shouldBe 0
             val rules =
@@ -492,9 +582,12 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         }
     }
 
-    private fun configuration(enableApi: Boolean = false) =
-        """
+    private fun configuration(
+        enableApi: Boolean = false,
+        providers: String? = "[openai]",
+    ) = """
         api.rule-evaluation.enabled = $enableApi
+        ${providers?.let { "api.rule-evaluation.providers = $it" }.orEmpty()}
         rule-definitions {
             remote-tree {
                 provider = openai

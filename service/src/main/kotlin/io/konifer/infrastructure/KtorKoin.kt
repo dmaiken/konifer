@@ -26,6 +26,7 @@ import io.konifer.infrastructure.objectstore.ObjectStoreProvider
 import io.konifer.infrastructure.objectstore.objectStoreModule
 import io.konifer.infrastructure.path.extractRawHocon
 import io.konifer.infrastructure.path.pathModule
+import io.konifer.infrastructure.rules.RuleEvaluationApiProperties
 import io.konifer.infrastructure.rules.rulesModule
 import io.konifer.infrastructure.tika.mimeTypeDetectorModule
 import io.konifer.infrastructure.variant.variantModule
@@ -52,7 +53,7 @@ import org.koin.plugin.module.dsl.single
 fun Application.configureKoin(
     objectStoreProvider: ObjectStoreProvider,
     ruleDefinitions: List<RuleDefinition>,
-    shouldEnableEvaluationApi: Boolean,
+    evaluationApi: RuleEvaluationApiProperties,
     additionalModules: List<Module> = emptyList(),
 ) {
     val logger = KtorSimpleLogger("io.konifer.infrastructure.KtorKoin")
@@ -76,13 +77,13 @@ fun Application.configureKoin(
                 healthModule(),
             )
 
-        if (ruleDefinitions.isNotEmpty() || shouldEnableEvaluationApi) {
+        if (ruleDefinitions.isNotEmpty() || evaluationApi.enabled) {
             logger.info("${ruleDefinitions.size} rule definitions found, initiating rules module")
             configuredModules +=
                 rulesModule(
                     ruleDefinitions = ruleDefinitions,
                     dataStoreProvider = datastoreProvider,
-                    shouldEnableEvaluationApi = shouldEnableEvaluationApi,
+                    evaluationApi = evaluationApi,
                 )
         }
 

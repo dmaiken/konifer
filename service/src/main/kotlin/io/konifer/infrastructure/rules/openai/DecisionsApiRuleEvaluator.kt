@@ -9,6 +9,7 @@ import com.openai.models.decisions.DecisionInputImage
 import com.openai.models.decisions.DecisionInputItem
 import com.openai.models.decisions.DecisionInputMessage
 import com.openai.models.decisions.DecisionInputPart
+import io.konifer.domain.rules.InvalidRuleEvaluationResponseException
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleEvaluationException
@@ -58,8 +59,9 @@ class DecisionsApiRuleEvaluator(
 
     private fun HttpResponseFor<Decision>.evaluateAnswers(definitions: List<RuleDefinition>): List<RuleEvaluationResult> =
         try {
-            val decision: Decision = parse()
-            val answers = decision.answersOrThrow()
+            // The SDK can decode a JSON null despite the non-null response type.
+            val decision: Decision? = parse()
+            val answers = decision?.answersOrThrow() ?: throw InvalidRuleEvaluationResponseException()
             answers.toRuleResults(definitions)
         } catch (e: OpenAIException) {
             throw translateFailure(e, statusCode(), requestId().orElse(null))

@@ -2,6 +2,7 @@ package io.konifer.infrastructure.rules
 
 import ai.onnxruntime.OrtEnvironment
 import io.konifer.application.usecase.evaluate.EvaluateRuleDefinitionUseCase
+import io.konifer.common.http.RuleProvider
 import io.konifer.domain.ports.RuleDefinitionRepository
 import io.konifer.domain.ports.RuleEvaluationProcessor
 import io.konifer.domain.rules.RuleDefinition
@@ -42,45 +43,43 @@ private val logger = KtorSimpleLogger("io.konifer.infrastructure.rules")
 fun rulesModule(
     ruleDefinitions: List<RuleDefinition>,
     dataStoreProvider: DataStoreProvider,
-    shouldEnableEvaluationApi: Boolean,
+    evaluationApi: RuleEvaluationApiProperties,
 ): Module =
     module {
-        val hasConfiguredOpenAiRules = ruleDefinitions.any { it.model is RuleModel.OpenAi }
+        val configuredProviders = ruleDefinitions.mapTo(mutableSetOf()) { it.model.provider }
+        val requiredProviders = configuredProviders + evaluationApi.enabledProviders
         val openAiApiKey =
-            if (hasConfiguredOpenAiRules || shouldEnableEvaluationApi) {
+            if (RuleProvider.OPEN_AI in requiredProviders) {
                 System.getenv(EnvironmentVariable.OPENAI_API_KEY.name)?.takeIf { it.isNotBlank() }
+                    ?: throw ApplicationConfigurationException(
+                        "${EnvironmentVariable.OPENAI_API_KEY.name} is required when OpenAI rules are configured",
+                    )
             } else {
                 null
             }
-        if (hasConfiguredOpenAiRules && openAiApiKey == null) {
-            throw ApplicationConfigurationException(
-                "${EnvironmentVariable.OPENAI_API_KEY.name} is required when OpenAI rules are configured",
-            )
-        }
 
         single<RuleDefinitionRepository> {
             ConfigurationRuleDefinitionRepository(ruleDefinitions)
         }
-        val localDefinitions = ruleDefinitions.filter { it.model is RuleModel.Local }
-        val supportsLocalEvaluation = (localDefinitions.isNotEmpty() || shouldEnableEvaluationApi) && Siglip2ModelFiles.isAvailable()
-        if (localDefinitions.isNotEmpty() && !supportsLocalEvaluation) {
-            throw ApplicationConfigurationException(
-                "Local rules require a complete, readable SigLIP2 model pack in ${Siglip2ModelFiles.modelDir()}",
-            )
-        }
-        if (shouldEnableEvaluationApi && !supportsLocalEvaluation && openAiApiKey == null) {
-            throw ApplicationConfigurationException(
-                "Rule evaluation API requires a readable SigLIP2 model pack or ${EnvironmentVariable.OPENAI_API_KEY.name}",
-            )
-        }
-
+        val supportsLocalEvaluation = RuleProvider.LOCAL in requiredProviders
         if (supportsLocalEvaluation) {
-            includes(localRulesModule(localDefinitions, dataStoreProvider, shouldEnableEvaluationApi))
+            if (!Siglip2ModelFiles.isAvailable()) {
+                throw ApplicationConfigurationException(
+                    "Local rules require a complete, readable SigLIP2 model pack in ${Siglip2ModelFiles.modelDir()}",
+                )
+            }
+            includes(
+                localRulesModule(
+                    localDefinitions = ruleDefinitions.filter { it.model is RuleModel.Local },
+                    dataStoreProvider = dataStoreProvider,
+                    allowEmbeddingCacheMiss = RuleProvider.LOCAL in evaluationApi.enabledProviders,
+                ),
+            )
         }
         if (openAiApiKey != null) {
             includes(openAiRulesModule(openAiApiKey))
         }
-        logger.info("Rule evaluation enabled providers: local=$supportsLocalEvaluation, openai=${openAiApiKey != null}")
+        logger.info("Rule providers for configured rules: $configuredProviders, evaluation API: ${evaluationApi.enabledProviders}")
 
         single<RuleEvaluationRouter> {
             RuleEvaluationRouter(
@@ -89,7 +88,8 @@ fun rulesModule(
             )
         }
         single { RuleDefinitionEvaluationService(get(), get()) }
-        if (shouldEnableEvaluationApi) {
+        if (evaluationApi.enabled) {
+            single { evaluationApi }
             single<EvaluateRuleDefinitionUseCase>()
             single<ChannelRuleEvaluationProcessor> {
                 ChannelRuleEvaluationProcessor(
@@ -102,7 +102,7 @@ fun rulesModule(
 private fun localRulesModule(
     localDefinitions: List<RuleDefinition>,
     dataStoreProvider: DataStoreProvider,
-    shouldEnableEvaluationApi: Boolean,
+    allowEmbeddingCacheMiss: Boolean,
 ): Module =
     module {
         when (dataStoreProvider) {
@@ -131,7 +131,7 @@ private fun localRulesModule(
                 onnxSessionFactory = get(),
                 ruleDefinitions = localDefinitions,
                 embeddingCacheRepository = get(),
-                allowEmbeddingCacheMiss = shouldEnableEvaluationApi,
+                allowEmbeddingCacheMiss = allowEmbeddingCacheMiss,
             )
         } withOptions {
             if (localDefinitions.isNotEmpty()) createdAtStart()

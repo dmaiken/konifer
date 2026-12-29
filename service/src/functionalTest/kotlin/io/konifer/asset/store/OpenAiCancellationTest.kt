@@ -122,7 +122,7 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
                                         object-store.provider = in-memory
                                         data-store.provider = in-memory
                                         variant-generation.workers = 1
-                                        api.rule-evaluation.enabled = true
+                                        api.rule-evaluation { enabled = true, providers = [openai] }
                                         rule-definitions.tree {
                                             provider = openai
                                             model = test-decisions-model

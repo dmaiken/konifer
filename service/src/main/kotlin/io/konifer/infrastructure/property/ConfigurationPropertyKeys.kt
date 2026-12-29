@@ -16,6 +16,7 @@ object ConfigurationPropertyKeys {
         const val RULE_EVALUATION = "rule-evaluation"
 
         object RuleEvaluationPropertyKeys {
+            const val PROVIDERS = "providers"
             const val ENABLED = "enabled"
         }
     }

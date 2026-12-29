@@ -15,13 +15,9 @@ import io.konifer.infrastructure.http.serialization.configureContentNegotiation
 import io.konifer.infrastructure.http.signature.configureSignatureVerification
 import io.konifer.infrastructure.objectstore.ObjectStoreProvider
 import io.konifer.infrastructure.path.extractRawHocon
-import io.konifer.infrastructure.property.ConfigurationPropertyKeys
-import io.konifer.infrastructure.property.ConfigurationPropertyKeys.ApiPropertyKeys
-import io.konifer.infrastructure.property.ConfigurationPropertyKeys.ApiPropertyKeys.RuleEvaluationPropertyKeys
 import io.konifer.infrastructure.rules.getRuleDefinitions
-import io.konifer.infrastructure.tryGetConfig
+import io.konifer.infrastructure.rules.getRuleEvaluationApiProperties
 import io.ktor.server.application.Application
-import io.ktor.server.config.tryGetString
 import io.ktor.server.netty.EngineMain
 import io.ktor.util.logging.KtorSimpleLogger
 import org.koin.core.module.Module
@@ -43,25 +39,21 @@ fun Application.module() {
 
 fun Application.serviceModule(additionalModules: List<Module>) {
     val objectStoreProvider = environment.config.getObjectStoreProvider()
-    val ruleDefinitions = environment.config.extractRawHocon().getRuleDefinitions()
-    val shouldEnableEvaluationApi =
-        environment.config
-            .tryGetConfig(ConfigurationPropertyKeys.API)
-            ?.tryGetConfig(ApiPropertyKeys.RULE_EVALUATION)
-            ?.tryGetString(RuleEvaluationPropertyKeys.ENABLED)
-            ?.toBoolean() ?: false
+    val config = environment.config.extractRawHocon()
+    val ruleDefinitions = config.getRuleDefinitions()
+    val evaluationApi = config.getRuleEvaluationApiProperties()
 
     configureKoin(
         objectStoreProvider = objectStoreProvider,
         ruleDefinitions = ruleDefinitions,
-        shouldEnableEvaluationApi = shouldEnableEvaluationApi,
+        evaluationApi = evaluationApi,
         additionalModules = additionalModules,
     )
     configureContentNegotiation()
     configureRequestBodyLimit()
     configureRouting(
         objectStoreProvider = objectStoreProvider,
-        shouldEnableRuleEvaluationsRoutes = shouldEnableEvaluationApi,
+        shouldEnableRuleEvaluationsRoutes = evaluationApi.enabled,
     )
     configureStatusPages()
     configureSignatureVerification()

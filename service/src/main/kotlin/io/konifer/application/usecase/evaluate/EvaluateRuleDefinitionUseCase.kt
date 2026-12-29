@@ -13,6 +13,7 @@ import io.konifer.domain.ports.RuleEvaluationProcessor
 import io.konifer.domain.rules.RuleDefinitions
 import io.konifer.domain.rules.RuleEvaluationResult
 import io.konifer.infrastructure.asset.ExternalSourceResolver
+import io.konifer.infrastructure.rules.RuleEvaluationApiProperties
 import io.konifer.infrastructure.rules.toRuleDefinitions
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 class EvaluateRuleDefinitionUseCase(
     private val assetStreamContainerFactory: AssetContainerFactory,
     private val mimeTypeDetector: MimeTypeDetector,
+    private val evaluationApi: RuleEvaluationApiProperties,
     private val ruleEvaluationProcessor: RuleEvaluationProcessor,
 ) {
     private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
@@ -29,12 +31,12 @@ class EvaluateRuleDefinitionUseCase(
         multiPartContainer: AssetDataContainer,
     ): EvaluateRuleDefinitionsResponse =
         handle(
-            rules = deferredRequest.await().toRuleDefinitions(),
+            rules = deferredRequest.await().toRuleDefinitions().also(evaluationApi::requireAllowed),
             assetDataContainer = multiPartContainer,
         )
 
     suspend fun handleFromExternalSource(request: EvaluateRuleDefinitionsRequest): EvaluateRuleDefinitionsResponse {
-        val rules = request.toRuleDefinitions()
+        val rules = request.toRuleDefinitions().also(evaluationApi::requireAllowed)
         val externalSource = ExternalSourceResolver.resolve(request.source)
 
         return handle(
