@@ -67,13 +67,13 @@ class LiveOpenAiIntegrationTest {
                     .results
 
             results.map { it.name } shouldBe definitions.map { it.name }
-            results.zip(definitions).forEach { (result, definition) ->
+            results.zip(definitions).forEach { [result, definition] ->
                 result.threshold shouldBe definition.threshold
                 (result.score in 0.0..1.0) shouldBe true
                 result.matched shouldBe (result.score >= definition.threshold)
-                val promptScore = result.promptScores.single()
-                promptScore.prompt shouldBe definition.prompts.single()
-                promptScore.score shouldBe result.score
+                (val prompt, val score) = result.promptScores.single()
+                prompt shouldBe definition.prompts.single()
+                score shouldBe result.score
             }
         }
     }
@@ -101,15 +101,14 @@ class LiveOpenAiIntegrationTest {
     fun `rejects a photograph when the configured live OpenAI rejection rule matches`() {
         runBlocking {
             val asset = client.assets("/live-openai/reject/${UUID.randomUUID()}")
-            val rejected =
-                asset
-                    .newAsset()
-                    .fromBytes(photo, ImageFormat.JPEG)
-                    .store()
-                    .shouldBeInstanceOf<KoniferResult.Failure.Http>()
+            (val statusCode, val code) = asset
+                .newAsset()
+                .fromBytes(photo, ImageFormat.JPEG)
+                .store()
+                .shouldBeInstanceOf<KoniferResult.Failure.Http>()
 
-            rejected.statusCode shouldBe 400
-            rejected.code shouldBe ErrorCode.ASSET_REJECTED
+            statusCode shouldBe 400
+            code shouldBe ErrorCode.ASSET_REJECTED
             asset.fetchInfo().shouldBeInstanceOf<KoniferResult.Failure.Http>().statusCode shouldBe 404
         }
     }

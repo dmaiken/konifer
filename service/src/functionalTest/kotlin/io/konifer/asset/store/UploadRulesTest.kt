@@ -242,13 +242,14 @@ class UploadRulesTest : BaseFunctionalTest() {
     fun `accept rule rejects images that do not match`() =
         handle.test {
             val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.MOON, format = ImageFormat.PNG)
-            (val message, val code) = konifer()
-                .storeAsset(
-                    path = "accept/moon",
-                    bytes = bytes,
-                    format = attributes.format,
-                    request = StoreAssetRequest(),
-                ).shouldHaveHttpError(400)
+            (val message, val code) =
+                konifer()
+                    .storeAsset(
+                        path = "accept/moon",
+                        bytes = bytes,
+                        format = attributes.format,
+                        request = StoreAssetRequest(),
+                    ).shouldHaveHttpError(400)
 
             code shouldBe ErrorCode.ASSET_REJECTED
             message shouldBe "Asset rejected by upload rules"
@@ -258,13 +259,14 @@ class UploadRulesTest : BaseFunctionalTest() {
     fun `reject rule rejects matching images`() =
         handle.test {
             val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            (val message, val code) = konifer()
-                .storeAsset(
-                    path = "reject/joshua-tree",
-                    bytes = bytes,
-                    format = attributes.format,
-                    request = StoreAssetRequest(),
-                ).shouldHaveHttpError(400)
+            (val message, val code) =
+                konifer()
+                    .storeAsset(
+                        path = "reject/joshua-tree",
+                        bytes = bytes,
+                        format = attributes.format,
+                        request = StoreAssetRequest(),
+                    ).shouldHaveHttpError(400)
 
             code shouldBe ErrorCode.ASSET_REJECTED
             message shouldBe "No images of Joshua trees!"
@@ -274,13 +276,14 @@ class UploadRulesTest : BaseFunctionalTest() {
     fun `multiple reject rules return all violation responses`() =
         handle.test {
             val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            (val message, val code) = konifer()
-                .storeAsset(
-                    path = "multiple-reject/joshua-tree",
-                    bytes = bytes,
-                    format = attributes.format,
-                    request = StoreAssetRequest(),
-                ).shouldHaveHttpError(400)
+            (val message, val code) =
+                konifer()
+                    .storeAsset(
+                        path = "multiple-reject/joshua-tree",
+                        bytes = bytes,
+                        format = attributes.format,
+                        request = StoreAssetRequest(),
+                    ).shouldHaveHttpError(400)
 
             code shouldBe ErrorCode.ASSET_REJECTED
             message shouldBe "No images of Joshua trees!; This better not be a Joshua tree!"
@@ -290,13 +293,14 @@ class UploadRulesTest : BaseFunctionalTest() {
     fun `default reject with no rules rejects everything`() =
         handle.test {
             val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            (val message, val code) = konifer()
-                .storeAsset(
-                    path = "reject-all/joshua-tree",
-                    bytes = bytes,
-                    format = attributes.format,
-                    request = StoreAssetRequest(),
-                ).shouldHaveHttpError(400)
+            (val message, val code) =
+                konifer()
+                    .storeAsset(
+                        path = "reject-all/joshua-tree",
+                        bytes = bytes,
+                        format = attributes.format,
+                        request = StoreAssetRequest(),
+                    ).shouldHaveHttpError(400)
 
             code shouldBe ErrorCode.ASSET_REJECTED
             message shouldBe "Asset rejected by upload rules"

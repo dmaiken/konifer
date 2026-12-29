@@ -8,6 +8,7 @@ import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.ktor.server.config.ApplicationConfigurationException
 import org.junit.jupiter.api.Test
 
 class ConfigurationRuleDefinitionRepositoryTest {
@@ -47,14 +48,14 @@ class ConfigurationRuleDefinitionRepositoryTest {
 
     @Test
     fun `constructor rejects duplicate rule names`() {
-        shouldThrow<IllegalArgumentException> {
+        shouldThrow<ApplicationConfigurationException> {
             ConfigurationRuleDefinitionRepository(
                 listOf(
                     ruleDefinition(name = "dogs only", prompts = listOf("an image of a dog")),
                     ruleDefinition(name = "DOGS ONLY", prompts = listOf("another image of a dog")),
                 ),
             )
-        }.message shouldBe "Rule name: 'dogs only' already exists"
+        }.message shouldBe "Duplicate rule definition 'dogs only'. Rule names are case-insensitive."
     }
 
     private fun ruleDefinition(

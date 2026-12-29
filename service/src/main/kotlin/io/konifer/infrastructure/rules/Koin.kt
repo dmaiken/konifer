@@ -41,12 +41,12 @@ import org.koin.core.module.dsl.bind as bindType
 private val logger = KtorSimpleLogger("io.konifer.infrastructure.rules")
 
 fun rulesModule(
-    ruleDefinitions: List<RuleDefinition>,
+    ruleRepository: ConfigurationRuleDefinitionRepository,
     dataStoreProvider: DataStoreProvider,
     evaluationApi: RuleEvaluationApiProperties,
 ): Module =
     module {
-        val configuredProviders = ruleDefinitions.mapTo(mutableSetOf()) { it.model.provider }
+        val configuredProviders = ruleRepository.definitions.mapTo(mutableSetOf()) { it.model.provider }
         val requiredProviders = configuredProviders + evaluationApi.enabledProviders
         val openAiApiKey =
             if (RuleProvider.OPEN_AI in requiredProviders) {
@@ -58,9 +58,7 @@ fun rulesModule(
                 null
             }
 
-        single<RuleDefinitionRepository> {
-            ConfigurationRuleDefinitionRepository(ruleDefinitions)
-        }
+        single<RuleDefinitionRepository> { ruleRepository }
         val supportsLocalEvaluation = RuleProvider.LOCAL in requiredProviders
         if (supportsLocalEvaluation) {
             if (!Siglip2ModelFiles.isAvailable()) {
@@ -70,7 +68,7 @@ fun rulesModule(
             }
             includes(
                 localRulesModule(
-                    localDefinitions = ruleDefinitions.filter { it.model is RuleModel.Local },
+                    localDefinitions = ruleRepository.definitions.filter { it.model is RuleModel.Local },
                     dataStoreProvider = dataStoreProvider,
                     allowEmbeddingCacheMiss = RuleProvider.LOCAL in evaluationApi.enabledProviders,
                 ),

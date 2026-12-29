@@ -15,6 +15,8 @@ import io.konifer.infrastructure.http.serialization.configureContentNegotiation
 import io.konifer.infrastructure.http.signature.configureSignatureVerification
 import io.konifer.infrastructure.objectstore.ObjectStoreProvider
 import io.konifer.infrastructure.path.extractRawHocon
+import io.konifer.infrastructure.rules.ConfigurationRuleDefinitionRepository
+import io.konifer.infrastructure.rules.UploadRulesetConfigurationValidator
 import io.konifer.infrastructure.rules.getRuleDefinitions
 import io.konifer.infrastructure.rules.getRuleEvaluationApiProperties
 import io.ktor.server.application.Application
@@ -40,12 +42,13 @@ fun Application.module() {
 fun Application.serviceModule(additionalModules: List<Module>) {
     val objectStoreProvider = environment.config.getObjectStoreProvider()
     val config = environment.config.extractRawHocon()
-    val ruleDefinitions = config.getRuleDefinitions()
+    val ruleRepository = ConfigurationRuleDefinitionRepository(config.getRuleDefinitions())
+    UploadRulesetConfigurationValidator(ruleRepository).validate(config)
     val evaluationApi = config.getRuleEvaluationApiProperties()
 
     configureKoin(
         objectStoreProvider = objectStoreProvider,
-        ruleDefinitions = ruleDefinitions,
+        ruleRepository = ruleRepository,
         evaluationApi = evaluationApi,
         additionalModules = additionalModules,
     )
