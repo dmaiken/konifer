@@ -6,6 +6,7 @@ import io.konifer.common.http.ErrorCode
 import io.konifer.common.http.RuleDefinitionRequest
 import io.konifer.common.http.RuleProvider
 import io.konifer.common.image.ImageFormat
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
@@ -50,11 +51,18 @@ class LiveOpenAiIntegrationTest {
     }
 
     @Test
-    fun `evaluates a photograph with SigLIP2 and live OpenAI`() {
+    fun `classifies a Joshua Tree photograph with live OpenAI alongside SigLIP2`() {
         runBlocking {
             val definitions =
                 listOf(
-                    RuleDefinitionRequest("remote-tree", listOf("Does this photo show a Joshua tree?"), 0.5, RuleProvider.OPEN_AI, MODEL),
+                    RuleDefinitionRequest("remote-tree", listOf("Does this photograph contain a tree?"), 0.5, RuleProvider.OPEN_AI, MODEL),
+                    RuleDefinitionRequest(
+                        "remote-underwater",
+                        listOf("Does this photograph show an underwater scene?"),
+                        0.5,
+                        RuleProvider.OPEN_AI,
+                        MODEL,
+                    ),
                     RuleDefinitionRequest("local-tree", listOf("a joshua tree"), 0.7, RuleProvider.LOCAL),
                 )
             val results =
@@ -74,6 +82,14 @@ class LiveOpenAiIntegrationTest {
                 (val prompt, val score) = result.promptScores.single()
                 prompt shouldBe definition.prompts.single()
                 score shouldBe result.score
+            }
+
+            val resultsByName = results.associateBy { it.name }
+            for ((name, expectedMatch) in mapOf("remote-tree" to true, "remote-underwater" to false)) {
+                val result = resultsByName.getValue(name)
+                withClue("Predicate '${result.promptScores.single().prompt}' scored ${result.score} at threshold ${result.threshold}") {
+                    result.matched shouldBe expectedMatch
+                }
             }
         }
     }
@@ -101,11 +117,12 @@ class LiveOpenAiIntegrationTest {
     fun `rejects a photograph when the configured live OpenAI rejection rule matches`() {
         runBlocking {
             val asset = client.assets("/live-openai/reject/${UUID.randomUUID()}")
-            (val statusCode, val code) = asset
-                .newAsset()
-                .fromBytes(photo, ImageFormat.JPEG)
-                .store()
-                .shouldBeInstanceOf<KoniferResult.Failure.Http>()
+            (val statusCode, val code) =
+                asset
+                    .newAsset()
+                    .fromBytes(photo, ImageFormat.JPEG)
+                    .store()
+                    .shouldBeInstanceOf<KoniferResult.Failure.Http>()
 
             statusCode shouldBe 400
             code shouldBe ErrorCode.ASSET_REJECTED
