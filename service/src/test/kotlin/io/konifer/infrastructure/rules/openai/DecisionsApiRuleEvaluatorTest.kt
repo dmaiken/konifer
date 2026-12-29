@@ -22,10 +22,15 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.seconds
 
@@ -79,6 +84,49 @@ class DecisionsApiRuleEvaluatorTest {
                 .orElseThrow()
                 .map { it.asPredicate().name().orElseThrow() } shouldBe definitions.map { it.name.value }
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @ParameterizedTest
+    @ValueSource(ints = [400, 401, 801])
+    fun `questions are split into bounded requests and results preserve rule order`(count: Int) =
+        runTest {
+            val requests = mutableListOf<DecisionCreateParams>()
+            val responses = mutableListOf<CompletableFuture<HttpResponseFor<Decision>>>()
+            every { decisions.create(capture(requests)) } answers {
+                CompletableFuture<HttpResponseFor<Decision>>().also(responses::add)
+            }
+            val definitions = List(count) { rule.copy(name = RuleName("tree-$it")) }
+            val evaluation = async { evaluator.evaluate(definitions, subject) }
+            runCurrent()
+            requests.size shouldBe minOf(2, (count + 399) / 400)
+            responses.indices.reversed().forEach { index ->
+                responses[index].complete(responseFor(requests[index]))
+                runCurrent()
+            }
+            if (count == 801) {
+                requests.size shouldBe 3
+                responses[2].complete(responseFor(requests[2]))
+            }
+            evaluation.await().results.map { it.ruleDefinition } shouldBe definitions
+            requests.map { it.questions().orElseThrow().size } shouldBe definitions.chunked(400).map { it.size }
+            requests.map { it.input().orElseThrow() }.distinct().size shouldBe 1
+        }
+
+    private fun responseFor(request: DecisionCreateParams): HttpResponseFor<Decision> {
+        val answers =
+            request.questions().orElseThrow().reversed().map {
+                Decision.Answer.ofPredicate(
+                    Decision.Answer.Predicate
+                        .builder()
+                        .name(it.asPredicate().name().orElseThrow())
+                        .probability(0.9)
+                        .build(),
+                )
+            }
+        return mockk(relaxUnitFun = true) {
+            every { parse().answersOrThrow() } returns answers
+        }
+    }
 
     @Test
     fun `an empty batch sends no request`() =

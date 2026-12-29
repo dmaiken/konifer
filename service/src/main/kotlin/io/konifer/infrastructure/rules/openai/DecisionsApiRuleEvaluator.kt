@@ -19,6 +19,9 @@ import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.rules.RuleEvaluator
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.ktor.util.logging.KtorSimpleLogger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,11 +32,21 @@ class DecisionsApiRuleEvaluator(
     private val client: DecisionsClient,
     private val timeout: Duration = decisionsRequestTimeout,
 ) : RuleEvaluator<ModelTransformedInput.Encoded> {
+    companion object {
+        private const val MAX_QUESTIONS_PER_REQUEST = 400
+    }
+
     private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
 
     override suspend fun evaluate(
         ruleDefinitions: List<RuleDefinition>,
         subject: ModelTransformedInput.Encoded,
+    ): RuleDefinitionsEvaluationResult = evaluate(ruleDefinitions, subject, DecisionsRequestLimiter())
+
+    internal suspend fun evaluate(
+        ruleDefinitions: List<RuleDefinition>,
+        subject: ModelTransformedInput.Encoded,
+        limiter: DecisionsRequestLimiter,
     ): RuleDefinitionsEvaluationResult {
         val model = ruleDefinitions.firstOrNull()?.model ?: return RuleDefinitionsEvaluationResult.none
         require(model is RuleModel.OpenAi) { "The model must be an OpenAI model" }
@@ -41,8 +54,23 @@ class DecisionsApiRuleEvaluator(
             "All rule definitions must use the requested OpenAI model"
         }
         currentCoroutineContext().ensureActive()
-        val request = createDecisionsRequest(subject, ruleDefinitions, model.modelId)
-        return RuleDefinitionsEvaluationResult(evaluateBatch(request, ruleDefinitions))
+        val input = createImageInput(subject)
+        return coroutineScope {
+            val results =
+                ruleDefinitions
+                    .chunked(MAX_QUESTIONS_PER_REQUEST)
+                    .map { batch ->
+                        async {
+                            limiter.run {
+                                val request = createDecisionsRequest(input, batch, model.modelId)
+                                val resultsByName = evaluateBatch(request, batch).associateBy { it.ruleDefinition.name }
+                                batch.map { resultsByName.getValue(it.name) }
+                            }
+                        }
+                    }.awaitAll()
+                    .flatten()
+            RuleDefinitionsEvaluationResult(results)
+        }
     }
 
     private suspend fun evaluateBatch(
@@ -91,11 +119,7 @@ class DecisionsApiRuleEvaluator(
         return failure
     }
 
-    private fun createDecisionsRequest(
-        subject: ModelTransformedInput.Encoded,
-        definitions: List<RuleDefinition>,
-        model: String,
-    ): DecisionCreateParams {
+    private fun createImageInput(subject: ModelTransformedInput.Encoded): DecisionInputItem {
         val base64 = Base64.encode(subject.bytes)
         val mimeType = subject.format.mimeType
         val image =
@@ -109,13 +133,19 @@ class DecisionsApiRuleEvaluator(
                 .builder()
                 .contentOfParts(listOf(DecisionInputPart.ofInputImage(image)))
                 .build()
+        return DecisionInputItem.ofDecisionInputMessage(DecisionInputMessage.ofUser(message))
+    }
+
+    private fun createDecisionsRequest(
+        input: DecisionInputItem,
+        definitions: List<RuleDefinition>,
+        model: String,
+    ): DecisionCreateParams {
         var builder =
             DecisionCreateParams
                 .builder()
                 .model(model)
-                .inputOfDecisionInputItems(
-                    listOf(DecisionInputItem.ofDecisionInputMessage(DecisionInputMessage.ofUser(message))),
-                )
+                .inputOfDecisionInputItems(listOf(input))
         definitions.forEach { (val name, val prompts) ->
             builder =
                 builder.addQuestion(

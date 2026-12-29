@@ -6,6 +6,7 @@ import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.rules.inference.InferenceRuleEvaluator
 import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
+import io.konifer.infrastructure.rules.openai.DecisionsRequestLimiter
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 
 class RuleEvaluationRouter(
@@ -19,10 +20,11 @@ class RuleEvaluationRouter(
         }
     }
 
-    suspend fun evaluate(
+    internal suspend fun evaluate(
         model: RuleModel,
         ruleDefinitions: List<RuleDefinition>,
         subject: ModelTransformedInput,
+        decisionsLimiter: DecisionsRequestLimiter,
     ): RuleDefinitionsEvaluationResult =
         when (model) {
             is RuleModel.Local -> {
@@ -32,7 +34,7 @@ class RuleEvaluationRouter(
 
             is RuleModel.OpenAi -> {
                 check(subject is ModelTransformedInput.Encoded) { "OpenAI evaluation requires an encoded image" }
-                requireDecisionsEvaluator().value.evaluate(ruleDefinitions, subject)
+                requireDecisionsEvaluator().value.evaluate(ruleDefinitions, subject, decisionsLimiter)
             }
         }
 

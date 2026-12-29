@@ -45,6 +45,7 @@ import org.koin.dsl.module
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.seconds
@@ -426,6 +427,58 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                         ).shouldBeSuccessful()
                 result.body.results.map { it.name } shouldBe rules.map { it.name }
                 stub.requests.size shouldBe 2
+            }
+        }
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `inherited upload rules are split and the second batch can add an upload label`() {
+        val model = "gpt-6-luna"
+        val config =
+            """
+            rule-definitions {
+                ${(1..400).joinToString("\n") {
+                """tree-$it { provider = openai, model = $model, prompts = ["Is this tree $it?"], threshold = 0.5 }"""
+            }}
+                label { provider = openai, model = $model, prompts = ["Is this a tree?"], threshold = 0.5 }
+            }
+            paths {
+                "/**".upload-ruleset.reject-rules = [${(1..400).joinToString(",") { "{ rule = tree-$it }" }}]
+                "/blocked/**".upload-ruleset.modify-rules = [{ rule = label, labels = { second-batch = matched } }]
+            }
+            """.trimIndent()
+        val failSmallBatch = AtomicBoolean()
+        DecisionsStub { request ->
+            val questions = request.getValue("questions").jsonArray
+            val answers =
+                questions.reversed().joinToString { question ->
+                    val name = question.jsonObject.getValue("name")
+                    val probability = if (name.jsonPrimitive.content == "label") 1.0 else 0.0
+                    """{"name":$name,"type":"predicate","probability":$probability}"""
+                }
+            if (questions.size == 1 && failSmallBatch.get()) {
+                Reply.invalidResponse(503, """{"error":{"message":"unavailable"}}""")
+            } else {
+                Reply.success(model, "[$answers]")
+            }
+        }.use { stub ->
+            testInMemory(configuration = config, modules = listOf(stub.clientModule)) {
+                val (bytes, attributes) = ImageFactory.testImage()
+                val client = konifer()
+                client
+                    .storeAsset("blocked/tree", attributes.format, StoreAssetRequest(), bytes)
+                    .shouldBeSuccessful()
+                    .body.labels shouldBe mapOf("second-batch" to "matched")
+                stub.requests.map { it.getValue("questions").jsonArray.size }.sorted() shouldBe listOf(1, 400)
+                stub.requests
+                    .single { it.getValue("questions").jsonArray.size == 1 }
+                    .getValue("questions")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+                    .getValue("name")
+                    .jsonPrimitive.content shouldBe "label"
             }
         }
     }

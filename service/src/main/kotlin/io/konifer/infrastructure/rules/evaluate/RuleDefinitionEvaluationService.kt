@@ -6,6 +6,7 @@ import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleEvaluationTimeoutException
 import io.konifer.domain.rules.RuleModel
+import io.konifer.infrastructure.rules.openai.DecisionsRequestLimiter
 import io.konifer.infrastructure.variant.ModelTransformation
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
@@ -56,13 +57,14 @@ class RuleDefinitionEvaluationService(
                 transformations.values.distinct().associateWith { transformation ->
                     async { preprocess(sourceFile, sourceFormat, transformation) }
                 }
+            val decisionsLimiter = DecisionsRequestLimiter()
             val evaluations =
                 definitionsByModel
                     .map { [model, definitions] ->
                         async {
                             val subject = inputs.getValue(transformations.getValue(model)).await()
                             ensureActive()
-                            ruleEvaluationRouter.evaluate(model, definitions, subject).results
+                            ruleEvaluationRouter.evaluate(model, definitions, subject, decisionsLimiter).results
                         }
                     }.awaitAll()
                     .flatten()

@@ -13,6 +13,7 @@ import io.konifer.domain.rules.RuleEvaluationTimeoutException
 import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
+import io.konifer.infrastructure.rules.openai.DecisionsRequestLimiter
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -61,9 +62,10 @@ class RuleDefinitionEvaluationServiceTest {
                     definition("second-remote", secondRemoteModel),
                     definition("another-first-remote", firstRemoteModel),
                 )
+            val limiters = mutableListOf<DecisionsRequestLimiter>()
             repeat(2) {
                 val started = definitions.map { it.model }.distinct().associateWith { CompletableDeferred<Unit>() }
-                coEvery { router.evaluate(any(), any(), any()) } coAnswers {
+                coEvery { router.evaluate(any(), any(), any(), capture(limiters)) } coAnswers {
                     started.getValue(firstArg()).complete(Unit)
                     started.values.forEach { it.await() }
                     results(secondArg())
@@ -73,6 +75,10 @@ class RuleDefinitionEvaluationServiceTest {
                     listOf(definitions[0], definitions[3], definitions[1], definitions[2])
             }
 
+            limiters.size shouldBe 6
+            limiters.chunked(3).map { it.distinct().size } shouldBe listOf(1, 1)
+            limiters.distinct().size shouldBe 2
+
             verify(exactly = 2) {
                 processor.process(any(), source, ImageFormat.PNG, ModelTransformationFactory.create(localModel, ImageFormat.PNG))
             }
@@ -81,9 +87,9 @@ class RuleDefinitionEvaluationServiceTest {
             }
             verify(exactly = 4) { processor.process(any(), any(), any(), any()) }
             coVerify(exactly = 2) {
-                router.evaluate(firstRemoteModel, listOf(definitions[0], definitions[3]), any())
-                router.evaluate(secondRemoteModel, listOf(definitions[2]), any())
-                router.evaluate(localModel, listOf(definitions[1]), any())
+                router.evaluate(firstRemoteModel, listOf(definitions[0], definitions[3]), any(), any())
+                router.evaluate(secondRemoteModel, listOf(definitions[2]), any(), any())
+                router.evaluate(localModel, listOf(definitions[1]), any(), any())
             }
         }
 
@@ -94,7 +100,7 @@ class RuleDefinitionEvaluationServiceTest {
                 RuleDefinitionsEvaluationResult.none
 
             verify(exactly = 0) { processor.process(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { router.evaluate(any(), any(), any()) }
+            coVerify(exactly = 0) { router.evaluate(any(), any(), any(), any()) }
         }
 
     @Test
@@ -108,7 +114,7 @@ class RuleDefinitionEvaluationServiceTest {
                 service().evaluate(temporaryDirectory.resolve("missing.png"), ImageFormat.PNG, rules)
             }
             verify(exactly = 0) { processor.process(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { router.evaluate(any(), any(), any()) }
+            coVerify(exactly = 0) { router.evaluate(any(), any(), any(), any()) }
         }
 
     @Test
@@ -130,7 +136,7 @@ class RuleDefinitionEvaluationServiceTest {
                         }
                     }
                 }
-            coEvery { router.evaluate(any(), any(), any()) } coAnswers {
+            coEvery { router.evaluate(any(), any(), any(), any()) } coAnswers {
                 val model = firstArg<RuleModel>()
                 started.add(testScheduler.currentTime)
                 try {
@@ -156,7 +162,7 @@ class RuleDefinitionEvaluationServiceTest {
             val refuses = RuleModel.OpenAi("refuses")
             val started = CompletableDeferred<Unit>()
             val cancelled = CompletableDeferred<Unit>()
-            coEvery { router.evaluate(slow, any(), any()) } coAnswers {
+            coEvery { router.evaluate(slow, any(), any(), any()) } coAnswers {
                 try {
                     started.complete(Unit)
                     awaitCancellation()
@@ -164,7 +170,7 @@ class RuleDefinitionEvaluationServiceTest {
                     cancelled.complete(Unit)
                 }
             }
-            coEvery { router.evaluate(refuses, any(), any()) } coAnswers {
+            coEvery { router.evaluate(refuses, any(), any(), any()) } coAnswers {
                 started.await()
                 throw RuleEvaluationRefusedException()
             }
@@ -179,7 +185,7 @@ class RuleDefinitionEvaluationServiceTest {
     fun `local only evaluation can exceed the OpenAI evaluation deadline`() =
         runTest {
             val rules = listOf(definition("local", RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224)))
-            coEvery { router.evaluate(any(), any(), any()) } coAnswers {
+            coEvery { router.evaluate(any(), any(), any(), any()) } coAnswers {
                 delay(31.seconds)
                 results(secondArg())
             }
