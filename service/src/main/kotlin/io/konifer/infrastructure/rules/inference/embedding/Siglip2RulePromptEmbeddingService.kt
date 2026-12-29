@@ -17,6 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.nio.LongBuffer
@@ -24,7 +27,7 @@ import kotlin.time.measureTimedValue
 
 class Siglip2RulePromptEmbeddingService(
     private val ortEnvironment: OrtEnvironment,
-    onnxSessionFactory: OnnxSessionFactory,
+    private val onnxSessionFactory: OnnxSessionFactory,
     ruleDefinitions: List<RuleDefinition>,
     private val embeddingCacheRepository: EmbeddingCacheRepository,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -43,20 +46,11 @@ class Siglip2RulePromptEmbeddingService(
     private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val ortSession =
-        lazy {
-            if (allowEmbeddingCacheMiss) {
-                onnxSessionFactory.create(EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT)
-            } else {
-                null
-            }
-        }
-    private val tokenizer =
-        lazy {
-            if (allowEmbeddingCacheMiss) tokenizerFactory() else null
-        }
-
+    private val resources = lazy(::createResources)
     private val embeddingGenerationMutex = Mutex()
+
+    @Volatile
+    private var closed = false
 
     private val warmupJob =
         scope.async {
@@ -76,25 +70,25 @@ class Siglip2RulePromptEmbeddingService(
                 )
             val promptsRequiringGeneration = promptKeys.filterNot { cached.containsKey(it.cacheKey) }
             if (promptsRequiringGeneration.isNotEmpty()) {
-                val tokenizer = tokenizer.value ?: tokenizerFactory()
-                val session = ortSession.value ?: onnxSessionFactory.create(EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT)
-                generateAndCacheEmbeddings(
-                    ortEnvironment = ortEnvironment,
-                    prompts = promptsRequiringGeneration.map { it.cacheKey },
-                    session = session,
-                    tokenizer = tokenizer,
-                    terminateEmbeddingResources = !allowEmbeddingCacheMiss,
-                )
+                ensureActive()
+                val prompts = promptsRequiringGeneration.map { it.cacheKey }
+                if (allowEmbeddingCacheMiss) {
+                    generateAndCacheEmbeddings(prompts, resources.value)
+                } else {
+                    createResources().use { generateAndCacheEmbeddings(prompts, it) }
+                }
             } else {
                 logger.info("All prompts found in embedding cache, skipping siglip2 text model initialization")
             }
         }
 
     override suspend fun generateEmbeddings(prompts: List<RulePrompt>): Map<RulePrompt, FloatArray> {
+        checkOpen()
         val promptKeys = prompts.map(::toPromptEmbeddingKey)
         if (promptKeys.isEmpty()) return emptyMap()
 
         warmupJob.await()
+        checkOpen()
 
         val distinctCacheKeys = promptKeys.map { it.cacheKey }.distinct()
         val cachedPrompts =
@@ -117,6 +111,7 @@ class Siglip2RulePromptEmbeddingService(
                     )
                 }
                 embeddingGenerationMutex.withLock {
+                    checkOpen()
                     val refreshedPrompts =
                         embeddingCacheRepository.fetch(
                             prompts = missingPrompts,
@@ -127,23 +122,9 @@ class Siglip2RulePromptEmbeddingService(
                         return@withLock refreshedPrompts
                     }
 
-                    val session =
-                        checkNotNull(ortSession.value) {
-                            "Text model session was not initialized for prompt embedding cache misses"
-                        }
-                    val tokenizer =
-                        checkNotNull(tokenizer.value) {
-                            "Tokenizer was not initialized for prompt embedding cache misses"
-                        }
-
-                    refreshedPrompts +
-                        generateAndCacheEmbeddings(
-                            ortEnvironment = ortEnvironment,
-                            prompts = stillMissingPrompts,
-                            session = session,
-                            tokenizer = tokenizer,
-                            terminateEmbeddingResources = false,
-                        )
+                    checkOpen()
+                    currentCoroutineContext().ensureActive()
+                    refreshedPrompts + generateAndCacheEmbeddings(stillMissingPrompts, resources.value)
                 }
             }
 
@@ -157,58 +138,76 @@ class Siglip2RulePromptEmbeddingService(
         }
     }
 
+    @Synchronized
     override fun close() {
-        warmupJob.cancel()
+        if (closed) return
+        closed = true
         scope.cancel()
-        if (ortSession.isInitialized()) {
-            ortSession.value?.close()
-        }
-        if (tokenizer.isInitialized()) {
-            tokenizer.value?.close()
+        runBlocking {
+            // Cancellation alone cannot interrupt native session creation or inference.
+            warmupJob.join()
+            embeddingGenerationMutex.withLock {
+                if (resources.isInitialized()) resources.value.close()
+            }
         }
     }
 
-    private suspend fun generateAndCacheEmbeddings(
-        ortEnvironment: OrtEnvironment,
-        prompts: List<String>,
-        tokenizer: Siglip2Tokenizer,
-        session: OrtSession,
-        terminateEmbeddingResources: Boolean,
-    ): Map<String, FloatArray> {
+    private fun checkOpen() = check(!closed) { "SigLIP2 text embedding service is closed" }
+
+    private fun createResources(): TextResources {
+        checkOpen()
+        val tokenizer = tokenizerFactory()
         try {
-            logger.info("Generating embeddings for ${prompts.size} prompts")
-            val promptEmbeddings = mutableMapOf<String, FloatArray>()
-            prompts
-                .chunked(EMBEDDING_BATCH_SIZE)
-                .forEach { batch ->
-                    (val value, val duration) =
-                        measureTimedValue {
-                            generateBatch(
-                                ortEnvironment = ortEnvironment,
-                                ortSession = session,
-                                tokenizer = tokenizer,
-                                prompts = batch,
-                            )
-                        }
-
-                    embeddingCacheRepository.storeAll(
-                        embeddingModel = EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT,
-                        prompts = value,
-                    )
-                    promptEmbeddings.putAll(value)
-
-                    logger.info(
-                        "Generated embeddings for ${batch.size} prompts in ${duration.inWholeMilliseconds}ms",
-                    )
-                }
-
-            return promptEmbeddings
-        } finally {
-            if (terminateEmbeddingResources) {
-                session.close()
-                tokenizer.close()
+            checkOpen()
+            val session = onnxSessionFactory.create(EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT)
+            return TextResources(session, tokenizer)
+        } catch (failure: Throwable) {
+            runCatching { tokenizer.close() }.onFailure { cleanupFailure ->
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
+            throw failure
         }
+    }
+
+    private class TextResources(
+        val session: OrtSession,
+        val tokenizer: Siglip2Tokenizer,
+    ) : AutoCloseable {
+        override fun close() = tokenizer.use { session.close() }
+    }
+
+    private suspend fun generateAndCacheEmbeddings(
+        prompts: List<String>,
+        resources: TextResources,
+    ): Map<String, FloatArray> {
+        logger.info("Generating embeddings for ${prompts.size} prompts")
+        val promptEmbeddings = mutableMapOf<String, FloatArray>()
+        prompts
+            .chunked(EMBEDDING_BATCH_SIZE)
+            .forEach { batch ->
+                currentCoroutineContext().ensureActive()
+                (val value, val duration) =
+                    measureTimedValue {
+                        generateBatch(
+                            ortEnvironment = ortEnvironment,
+                            ortSession = resources.session,
+                            tokenizer = resources.tokenizer,
+                            prompts = batch,
+                        )
+                    }
+
+                embeddingCacheRepository.storeAll(
+                    embeddingModel = EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT,
+                    prompts = value,
+                )
+                promptEmbeddings.putAll(value)
+
+                logger.info(
+                    "Generated embeddings for ${batch.size} prompts in ${duration.inWholeMilliseconds}ms",
+                )
+            }
+
+        return promptEmbeddings
     }
 
     private fun generateBatch(

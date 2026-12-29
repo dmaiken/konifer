@@ -17,6 +17,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.floats.shouldNotBeNaN
 import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
@@ -43,6 +44,9 @@ class Siglip2ContentEmbeddingServiceTest {
                 onnxSessionFactory = OnnxSessionFactory(environment),
             )
     }
+
+    @AfterAll
+    fun afterAll() = service.close()
 
     @Test
     fun `can generate embeddings`() =

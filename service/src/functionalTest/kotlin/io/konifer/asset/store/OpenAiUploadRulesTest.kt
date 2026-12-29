@@ -67,8 +67,11 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             }
 
         mockkObject(Siglip2ModelFiles) {
-            testInMemoryHandle(configuration = localConfiguration).use { it.start() }
-            verify(exactly = if (configureLocalRule) 1 else 0) { Siglip2ModelFiles.visionModel() }
+            val startups = if (configureLocalRule) 3 else 1
+            repeat(startups) {
+                testInMemoryHandle(configuration = localConfiguration).use { it.start() }
+            }
+            verify(exactly = if (configureLocalRule) startups else 0) { Siglip2ModelFiles.visionModel() }
         }
     }
 
