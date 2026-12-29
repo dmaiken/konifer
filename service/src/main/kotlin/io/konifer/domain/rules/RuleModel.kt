@@ -3,8 +3,11 @@ package io.konifer.domain.rules
 object LocalRuleModels {
     const val SIGLIP2_BASE_PATCH16_224 = "siglip2-base-patch16-224"
 }
-enum class LocalRuleModel(val value: String) {
-    SIGLIP2_BASE_PATCH16_224(LocalRuleModels.SIGLIP2_BASE_PATCH16_224);
+
+enum class LocalRuleModel(
+    val value: String,
+) {
+    SIGLIP2_BASE_PATCH16_224(LocalRuleModels.SIGLIP2_BASE_PATCH16_224),
 }
 
 fun String.toLocalRuleModel(): LocalRuleModel =
@@ -14,8 +17,13 @@ fun String.toLocalRuleModel(): LocalRuleModel =
     }
 
 sealed interface RuleModel {
-    data class Local(val model: LocalRuleModel) : RuleModel
-    data class OpenAi(val modelId: String) : RuleModel
+    data class Local(
+        val model: LocalRuleModel,
+    ) : RuleModel
+
+    data class OpenAi(
+        val modelId: String,
+    ) : RuleModel
 
     /**
      * Placeholder if not specified. We will try to deduce the model configuration based on what is enabled.

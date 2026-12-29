@@ -8,7 +8,6 @@ import io.konifer.domain.rules.RulePrompt
 import io.konifer.infrastructure.rules.RuleEvaluator
 import io.konifer.infrastructure.rules.inference.embedding.ContentEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.RulePromptEmbeddingService
-import io.konifer.infrastructure.vips.processor.ImageTensor
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlin.math.max

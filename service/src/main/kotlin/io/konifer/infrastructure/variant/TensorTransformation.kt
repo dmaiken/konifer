@@ -29,10 +29,15 @@ object Siglip2TensorTransformation : TensorTransformation {
 
 data class ModelTransformation(
     val transformation: Transformation,
-    val modelFormat: ModelFormat
+    val modelFormat: ModelFormat,
 )
 
 sealed interface ModelFormat {
-    data class Encoded(val format: ImageFormat): ModelFormat
-    data class Tensor(val layout: LongArray): ModelFormat
+    data class Encoded(
+        val format: ImageFormat,
+    ) : ModelFormat
+
+    data class Tensor(
+        val layout: LongArray,
+    ) : ModelFormat
 }

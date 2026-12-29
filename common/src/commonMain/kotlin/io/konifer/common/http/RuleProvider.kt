@@ -7,8 +7,10 @@ import kotlinx.serialization.Serializable
 enum class RuleProvider {
     @SerialName("local")
     LOCAL,
+
     @SerialName("openai")
-    OPEN_AI;
+    OPEN_AI,
+    ;
 
     companion object {
         val default = LOCAL

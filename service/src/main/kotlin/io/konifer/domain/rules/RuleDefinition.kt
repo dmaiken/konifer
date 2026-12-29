@@ -55,11 +55,12 @@ fun RuleDefinitionRequest.toRuleDefinition(): RuleDefinition =
         name = RuleName(name),
         prompts = prompts.map { RulePrompt(it) },
         threshold = RuleDefinitionThreshold(threshold),
-        model = when (provider) {
-            RuleProvider.OPEN_AI -> RuleModel.OpenAi(requireNotNull(model) { "Open AI model must be specified"})
-            RuleProvider.LOCAL -> RuleModel.Local(model?.toLocalRuleModel() ?: LocalRuleModel.SIGLIP2_BASE_PATCH16_224)
-            null -> RuleModel.Unspecified
-        }
+        model =
+            when (provider) {
+                RuleProvider.OPEN_AI -> RuleModel.OpenAi(requireNotNull(model) { "Open AI model must be specified" })
+                RuleProvider.LOCAL -> RuleModel.Local(model?.toLocalRuleModel() ?: LocalRuleModel.SIGLIP2_BASE_PATCH16_224)
+                null -> RuleModel.Unspecified
+            },
     )
 
 fun EvaluateRuleDefinitionsRequest.toRuleDefinitions(): RuleDefinitions =

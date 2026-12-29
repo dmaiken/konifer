@@ -62,15 +62,16 @@ class VipsModelProcessor {
                     outputChannel = outputChannel,
                 )
                 ModelTransformedInput.Encoded(
-                    runBlocking { outputChannel.toByteArray() }
+                    runBlocking { outputChannel.toByteArray() },
                 )
             }
+
             is ModelFormat.Tensor -> {
                 ModelTransformedInput.Tensor(
                     ImageTensor(
                         values = normalizePixels(result.processed),
                         shape = modelTransformation.modelFormat.layout,
-                    )
+                    ),
                 )
             }
         }
