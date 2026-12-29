@@ -1,6 +1,5 @@
 package io.konifer.asset.store
 
-import com.openai.client.OpenAIClientAsync
 import io.konifer.BaseFunctionalTest
 import io.konifer.DecisionsStub
 import io.konifer.DecisionsStub.Reply
@@ -17,6 +16,7 @@ import io.konifer.common.image.ImageFormat
 import io.konifer.infrastructure.asset.ExternalSourceResolver
 import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
 import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
+import io.konifer.infrastructure.rules.openai.DecisionsClient
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.konifer.matchers.shouldBeSuccessful
@@ -189,7 +189,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     listOf(
                         module {
                             single<VipsModelProcessor> { processor }
-                            single<OpenAIClientAsync> { error("Invalid rules must not initialize the OpenAI client") }
+                            single<DecisionsClient> { error("Invalid rules must not initialize the OpenAI client") }
                         },
                     ),
             ) {
@@ -406,7 +406,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         clientCreations: AtomicInteger,
     ) {
         val local = RuleDefinitionRequest("local-tree", listOf("a tree"), 0.5)
-        val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "test-decisions-model")
+        val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "gpt-6-luna")
 
         suspend fun evaluate(rules: List<RuleDefinitionRequest>) =
             konifer().evaluateRules(

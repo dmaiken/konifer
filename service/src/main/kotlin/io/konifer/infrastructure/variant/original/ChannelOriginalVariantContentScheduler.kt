@@ -8,7 +8,7 @@ import io.konifer.domain.rules.UploadRuleDecision
 import io.konifer.domain.rules.upload.UploadRuleset
 import io.konifer.infrastructure.work.ProcessOriginalVariantContentWorkItem
 import io.konifer.infrastructure.work.WorkItem
-import kotlinx.coroutines.CompletableDeferred
+import io.konifer.infrastructure.work.submit
 import kotlinx.coroutines.channels.Channel
 import java.nio.file.Path
 
@@ -21,19 +21,18 @@ class ChannelOriginalVariantContentScheduler(
         source: Path,
         transformationDataContainer: TransformationDataContainer,
         uploadRuleset: UploadRuleset,
-    ): CompletableDeferred<UploadRuleDecision> {
-        val deferred = CompletableDeferred<UploadRuleDecision>()
-        highPriorityChannel.send(
+    ): UploadRuleDecision =
+        highPriorityChannel.submit(
             ProcessOriginalVariantContentWorkItem(
                 source = source,
                 sourceFormat = sourceFormat,
                 lqipImplementations = lqipImplementations,
                 transformationDataContainer = transformationDataContainer,
                 uploadRuleset = uploadRuleset,
-                deferredResult = deferred,
             ),
-        )
-
-        return deferred
-    }
+        ) { e ->
+            transformationDataContainer.output.cancel(e)
+            transformationDataContainer.attributes.cancel(e)
+            transformationDataContainer.lqips.cancel(e)
+        }
 }

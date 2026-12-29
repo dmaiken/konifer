@@ -61,7 +61,7 @@ class EvaluateRuleDefinitionUseCase(
                         sourceFormat = sourceFormat,
                         ruleDefinitions = rules.definitions,
                         source = container.getTemporaryFile(),
-                    ).await()
+                    )
 
             val resultsByName = result.results.associateBy { it.ruleDefinition.name }
             return EvaluateRuleDefinitionsResponse(

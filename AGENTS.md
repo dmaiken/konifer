@@ -51,6 +51,10 @@ machine to a constructed docker image (networking, libvips runtimes, etc.).
 - Junit 5 for JVM modules
 - Kover for coverage
 
+## Project-specific formatting
+
+- Companion objects should go at the top of the class and not at the bottom.
+
 # General Guidance
 
 The project attempts to follow DDD architecture, but it is not perfect. Follow the existing domain boundaries when changing behavior.

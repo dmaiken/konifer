@@ -29,7 +29,7 @@ class DecisionsApiRuleEvaluatorTest {
         mockk<OpenAIClientAsync> {
             every { decisions().withRawResponse().create(any()) } returns pending
         }
-    private val evaluator = DecisionsApiRuleEvaluator(client)
+    private val evaluator = DecisionsApiRuleEvaluator(DecisionsClient(client))
     private val rule =
         RuleDefinition(
             RuleModel.OpenAi("model"),

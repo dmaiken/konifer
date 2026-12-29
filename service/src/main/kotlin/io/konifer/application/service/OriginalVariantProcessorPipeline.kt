@@ -18,12 +18,18 @@ import io.ktor.util.cio.readChannel
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.close
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.io.path.createLinkPointingTo
+import kotlin.io.path.deleteIfExists
 
 class OriginalVariantProcessorPipeline(
     private val transformationNormalizer: TransformationNormalizer,
@@ -85,28 +91,31 @@ class OriginalVariantProcessorPipeline(
             } else {
                 null
             }
-        val eagerVariantWriteChannel = eagerVariantTemporaryFile?.toFile()?.writeChannel()
-
         val schedulerProcess =
             scope.async {
-                launch {
-                    teeStream(
-                        source = outputChannel,
-                        firstChannel = objectStoreChannel,
-                        secondChannel = eagerVariantWriteChannel,
-                    )
+                try {
+                    coroutineScope {
+                        val eagerVariantWriteChannel =
+                            eagerVariantTemporaryFile?.toFile()?.writeChannel(coroutineContext + Dispatchers.IO)
+                        launch {
+                            teeStream(
+                                source = outputChannel,
+                                firstChannel = objectStoreChannel,
+                                secondChannel = eagerVariantWriteChannel,
+                            )
+                        }
+                        originalVariantContentProcessor.process(
+                            sourceFormat = attributes.format,
+                            lqipImplementations = context.pathConfiguration.lqip,
+                            source = container.getTemporaryFile(),
+                            transformationDataContainer = transformationData,
+                            uploadRuleset = context.pathConfiguration.uploadRuleset,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable + Dispatchers.IO) { eagerVariantTemporaryFile?.deleteIfExists() }
+                    throw e
                 }
-
-                val jobDeferred =
-                    originalVariantContentProcessor.process(
-                        sourceFormat = attributes.format,
-                        lqipImplementations = context.pathConfiguration.lqip,
-                        source = container.getTemporaryFile(),
-                        transformationDataContainer = transformationData,
-                        uploadRuleset = context.pathConfiguration.uploadRuleset,
-                    )
-
-                jobDeferred.await()
             }
 
         return ProcessingPipeline(

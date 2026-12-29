@@ -1,7 +1,5 @@
 package io.konifer.infrastructure.rules.openai
 
-import com.openai.client.OpenAIClientAsync
-import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import com.openai.core.http.HttpResponseFor
 import com.openai.errors.OpenAIException
 import com.openai.errors.OpenAIServiceException
@@ -24,27 +22,15 @@ import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.future.asDeferred
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
-
-private val requestTimeout = 30.seconds
-
-fun decisionsClientBuilder(apiKey: String) =
-    OpenAIOkHttpClientAsync
-        .builder()
-        .apiKey(apiKey)
-        .timeout(requestTimeout.toJavaDuration())
-        .maxRetries(0)
 
 class DecisionsApiRuleEvaluator(
-    client: OpenAIClientAsync,
-    private val timeout: Duration = requestTimeout,
+    private val client: DecisionsClient,
+    private val timeout: Duration = decisionsRequestTimeout,
 ) : RuleEvaluator<ModelTransformedInput.Encoded> {
-    private val decisions = client.decisions().withRawResponse()
     private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
 
     override suspend fun evaluate(
@@ -61,6 +47,7 @@ class DecisionsApiRuleEvaluator(
                     .groupBy { (it.model as RuleModel.OpenAi).modelId }
                     .map { [model, definitions] ->
                         async {
+                            ensureActive()
                             val request = createDecisionsRequest(subject, definitions, model)
                             evaluateBatch(request, definitions)
                         }
@@ -75,13 +62,7 @@ class DecisionsApiRuleEvaluator(
     ): List<RuleEvaluationResult> =
         try {
             withTimeoutOrNull(timeout) {
-                // Keep the response cleanup callback installed even if the caller stops waiting.
-                decisions
-                    .create(request)
-                    .thenApply { response ->
-                        response.use { it.evaluateAnswers(definitions) }
-                    }.asDeferred()
-                    .await()
+                client.create(request) { it.evaluateAnswers(definitions) }
             } ?: throw logFailure(RuleEvaluationTimeoutException())
         } catch (e: OpenAIException) {
             throw translateFailure(e)

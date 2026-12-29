@@ -72,7 +72,7 @@ class WorkItemConsumer(
     private suspend fun handle(workItem: ProcessOriginalVariantContentWorkItem) {
         logger.debug { "Handling ProcessOriginalVariantContentWorkItem" }
         try {
-            val response =
+            workItem.runInWorker {
                 originalVariantContentService.process(
                     uploadRuleset = workItem.uploadRuleset,
                     transformationDataContainer = workItem.transformationDataContainer,
@@ -80,7 +80,7 @@ class WorkItemConsumer(
                     sourceFormat = workItem.sourceFormat,
                     sourceFile = workItem.source,
                 )
-            workItem.deferredResult.complete(response)
+            }
         } catch (e: CancellationException) {
             workItem.deferredResult.completeExceptionally(e)
             throw e
@@ -94,13 +94,13 @@ class WorkItemConsumer(
 
     private suspend fun handle(workItem: EvaluateRuleDefinitionsWorkItem) {
         try {
-            val result =
+            workItem.runInWorker {
                 ruleDefinitionEvaluationService.value.evaluate(
                     sourceFile = workItem.source,
                     sourceFormat = workItem.sourceFormat,
                     ruleDefinitions = workItem.ruleDefinitions,
                 )
-            workItem.deferredResult.complete(result)
+            }
         } catch (e: CancellationException) {
             workItem.deferredResult.completeExceptionally(e)
             throw e

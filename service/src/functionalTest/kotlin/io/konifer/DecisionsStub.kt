@@ -9,8 +9,7 @@ import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformerV2
 import com.github.tomakehurst.wiremock.http.ResponseDefinition
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent
-import com.openai.client.OpenAIClientAsync
-import io.konifer.infrastructure.rules.openai.decisionsClientBuilder
+import io.konifer.infrastructure.rules.openai.DecisionsClient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -84,9 +83,9 @@ class DecisionsStub : AutoCloseable {
 
     val clientModule =
         module {
-            single<OpenAIClientAsync> {
+            single<DecisionsClient> {
                 clientCreations.incrementAndGet()
-                decisionsClientBuilder("test-key").baseUrl("${server.baseUrl()}/v1").build()
+                DecisionsClient.create("test-key", "${server.baseUrl()}/v1")
             } withOptions {
                 onClose { client -> client?.close() }
             }

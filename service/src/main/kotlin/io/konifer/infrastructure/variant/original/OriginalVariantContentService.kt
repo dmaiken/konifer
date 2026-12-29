@@ -21,6 +21,8 @@ import io.ktor.util.cio.readChannel
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
@@ -49,6 +51,7 @@ class OriginalVariantContentService(
                 )
 
             // If rules allow, preprocess variant
+            currentCoroutineContext().ensureActive()
             if (decision.accept) {
                 Vips.run { arena ->
                     val source =

@@ -9,6 +9,8 @@ import io.konifer.domain.context.InvalidRequestException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -30,6 +32,7 @@ fun Application.configureRuleEvaluationRouting() {
 
     routing {
         route(RULE_EVALUATIONS_PATH) {
+            install(HttpRequestLifecycle) { cancelCallOnClose = true }
             /*
              * Description: Evaluate content against supplied rule definitions. Just like the Assets API,
              * the content must be supplied as a multipart upload, `source.s3` or `source.http` external references.

@@ -67,20 +67,20 @@ class StoreNewAssetUseCase(
         container: AssetDataContainer,
         uriPath: String,
     ): AssetAndLocation =
-        coroutineScope {
-            val context = requestContextFactory.fromStoreRequest(uriPath)
-            val suppliedContentAttributes =
-                assetContentValidator.validateSourceContent(
-                    pathConfiguration = context.pathConfiguration,
-                    container = container,
-                )
-            val newAsset =
-                Asset.New.fromHttpRequest(
-                    path = context.path,
-                    request = request,
-                )
+        container.use {
+            coroutineScope {
+                val context = requestContextFactory.fromStoreRequest(uriPath)
+                val suppliedContentAttributes =
+                    assetContentValidator.validateSourceContent(
+                        pathConfiguration = context.pathConfiguration,
+                        container = container,
+                    )
+                val newAsset =
+                    Asset.New.fromHttpRequest(
+                        path = context.path,
+                        request = request,
+                    )
 
-            container.use { container ->
                 val pipeline =
                     originalVariantProcessorPipeline.process(
                         scope = this, // Pass the current scope
