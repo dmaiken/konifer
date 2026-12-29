@@ -1,130 +1,116 @@
 package integration
 
 import io.konifer.client.KoniferClient
+import io.konifer.client.KoniferResult
+import io.konifer.common.http.ErrorCode
 import io.konifer.common.http.RuleDefinitionRequest
 import io.konifer.common.http.RuleProvider
 import io.konifer.common.image.ImageFormat
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.wait.strategy.Wait
-import org.testcontainers.images.builder.Transferable
-import org.testcontainers.utility.DockerImageName
-import java.awt.Color
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
+import org.junit.jupiter.api.TestInstance
+import java.util.UUID
 import javax.imageio.ImageIO
 
 @Tag("live-openai")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LiveOpenAiIntegrationTest {
     private companion object {
-        const val IMAGE_SIZE = 128
         const val MODEL = "gpt-6-luna"
-        const val PROMPT = "Is the image mostly blue?"
-        const val RULE_NAME = "blue-square"
+    }
+
+    private lateinit var deployment: KoniferIntegrationFixture
+    private lateinit var client: KoniferClient
+
+    // The original Joshua Tree fixture contains GPS metadata.
+    private val photo: ByteArray =
+        checkNotNull(javaClass.getResourceAsStream("/images/joshua-tree/joshua-tree-live.jpeg")).use { it.readBytes() }
+
+    @BeforeAll
+    fun startDeployment() {
+        val apiKey = System.getenv("OPENAI_API_KEY")
+        check(!apiKey.isNullOrBlank()) { "Set OPENAI_API_KEY to run live Decisions API integration tests." }
+        deployment = KoniferIntegrationFixture(configurationOverlay = "live-openai.conf", openAiApiKey = apiKey)
+        deployment.start()
+        client = deployment.createClient()
+    }
+
+    @AfterAll
+    fun stopDeployment() {
+        try {
+            if (::client.isInitialized) client.close()
+        } finally {
+            if (::deployment.isInitialized) deployment.close()
+        }
     }
 
     @Test
-    fun `evaluates an image through the live Decisions API without local models`() {
-        withKonifer("api.rule-evaluation.enabled = true") { client ->
-            val expectedThreshold = 0.5
-            (val name, val threshold, val score, val matched, val promptScores) =
+    fun `evaluates a photograph with SigLIP2 and live OpenAI`() {
+        runBlocking {
+            val definitions =
+                listOf(
+                    RuleDefinitionRequest("remote-tree", listOf("Does this photo show a Joshua tree?"), 0.5, RuleProvider.OPEN_AI, MODEL),
+                    RuleDefinitionRequest("local-tree", listOf("a joshua tree"), 0.7, RuleProvider.LOCAL),
+                )
+            val results =
                 client
                     .ruleEvaluation()
-                    .fromBytes(syntheticJpeg(), ImageFormat.JPEG)
-                    .withDefinition(RuleDefinitionRequest(RULE_NAME, listOf(PROMPT), expectedThreshold, RuleProvider.OPEN_AI, MODEL))
+                    .fromBytes(photo, ImageFormat.JPEG)
+                    .withDefinitions(definitions)
                     .evaluate()
                     .valueOrThrow()
                     .results
-                    .single()
 
-            name shouldBe RULE_NAME
-            threshold shouldBe expectedThreshold
-            (score in 0.0..1.0) shouldBe true
-            matched shouldBe (score >= expectedThreshold)
-            (val prompt, val score1 = score) = promptScores.single()
-            prompt shouldBe PROMPT
-            score1 shouldBe score
+            results.map { it.name } shouldBe definitions.map { it.name }
+            results.zip(definitions).forEach { (result, definition) ->
+                result.threshold shouldBe definition.threshold
+                (result.score in 0.0..1.0) shouldBe true
+                result.matched shouldBe (result.score >= definition.threshold)
+                val promptScore = result.promptScores.single()
+                promptScore.prompt shouldBe definition.prompts.single()
+                promptScore.score shouldBe result.score
+            }
         }
     }
 
     @Test
-    fun `accepts and stores an image through a configured live Decisions upload rule`() {
-        val configuration =
-            """
-            api.rule-evaluation.enabled = false
-            rule-definitions {
-                $RULE_NAME {
-                    provider = openai
-                    model = "$MODEL"
-                    prompts = ["$PROMPT"]
-                    threshold = 0.0
-                }
-            }
-            paths {
-                "/live-openai/**" {
-                    upload-ruleset {
-                        default = reject
-                        accept-rules = [{ rule = $RULE_NAME }]
-                    }
-                }
-            }
-            """.trimIndent()
-
-        withKonifer(configuration) { client ->
-            val asset = client.assets("/live-openai/blue-square")
+    fun `stores a photograph accepted by a live OpenAI rule in Postgres and S3`() {
+        runBlocking {
+            val asset = client.assets("/live-openai/accept/${UUID.randomUUID()}")
             asset
                 .newAsset()
-                .fromBytes(syntheticJpeg(), ImageFormat.JPEG)
+                .fromBytes(photo, ImageFormat.JPEG)
                 .store()
                 .valueOrThrow()
 
+            asset.fetchInfo().valueOrThrow().labels shouldBe mapOf("evaluated-by" to "openai")
             val content = asset.originalVariant().fetchContent().valueOrThrow()
-            val image = checkNotNull(content.bytes.inputStream().use(ImageIO::read))
-            image.width shouldBe IMAGE_SIZE
-            image.height shouldBe IMAGE_SIZE
+            val stored = checkNotNull(content.bytes.inputStream().use(ImageIO::read))
+            val original = checkNotNull(photo.inputStream().use(ImageIO::read))
+            stored.width shouldBe original.width
+            stored.height shouldBe original.height
         }
     }
 
-    private fun withKonifer(
-        configuration: String,
-        test: suspend (KoniferClient) -> Unit,
-    ) {
-        val apiKey = System.getenv("OPENAI_API_KEY")
-        check(!apiKey.isNullOrBlank()) { "Set OPENAI_API_KEY to run live Decisions API integration tests." }
-        GenericContainer(DockerImageName.parse("ghcr.io/dmaiken/konifer:latest"))
-            .withExposedPorts(8080)
-            .withEnv("IN_MEMORY", "true")
-            .withEnv("OPENAI_API_KEY", apiKey)
-            .withCopyToContainer(Transferable.of(configuration), "/app/config/konifer.conf")
-            .waitingFor(Wait.forHttp("/health/live").forStatusCode(200))
-            .use { container ->
-                container.start()
-                runBlocking {
-                    val client = KoniferClient.build("http://${container.host}:${container.getMappedPort(8080)}")
-                    try {
-                        test(client)
-                    } finally {
-                        client.close()
-                    }
-                }
-            }
-    }
+    @Test
+    fun `rejects a photograph when the configured live OpenAI rejection rule matches`() {
+        runBlocking {
+            val asset = client.assets("/live-openai/reject/${UUID.randomUUID()}")
+            val rejected =
+                asset
+                    .newAsset()
+                    .fromBytes(photo, ImageFormat.JPEG)
+                    .store()
+                    .shouldBeInstanceOf<KoniferResult.Failure.Http>()
 
-    private fun syntheticJpeg(): ByteArray {
-        val image = BufferedImage(IMAGE_SIZE, IMAGE_SIZE, BufferedImage.TYPE_INT_RGB)
-        val graphics = image.createGraphics()
-        try {
-            graphics.color = Color.BLUE
-            graphics.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE)
-        } finally {
-            graphics.dispose()
-        }
-        return ByteArrayOutputStream().use { output ->
-            check(ImageIO.write(image, "jpeg", output))
-            output.toByteArray()
+            rejected.statusCode shouldBe 400
+            rejected.code shouldBe ErrorCode.ASSET_REJECTED
+            asset.fetchInfo().shouldBeInstanceOf<KoniferResult.Failure.Http>().statusCode shouldBe 404
         }
     }
 }

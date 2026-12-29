@@ -392,23 +392,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore SigLIP2 Model Cache
-        id: siglip2-cache
-        uses: actions/cache@v6
+      - name: Prepare SigLIP2 Models
+        uses: ./.github/actions/prepare-siglip2
         with:
-          path: models/siglip2-base-patch16-224
-          key: siglip2-base-patch16-224-${{ env.SIGLIP2_MODEL_REVISION }}
-
-      - name: Download SigLIP2 Models
-        if: steps.siglip2-cache.outputs.cache-hit != 'true'
-        run: bash scripts/download-siglip2-models.sh --revision "$SIGLIP2_MODEL_REVISION"
-
-      - name: Verify SigLIP2 Models
-        run: |
-          test -s models/siglip2-base-patch16-224/vision_model.onnx
-          test -s models/siglip2-base-patch16-224/text_model.onnx
-          test -s models/siglip2-base-patch16-224/tokenizer.json
-          du -sh models/siglip2-base-patch16-224
+          revision: ${{ env.SIGLIP2_MODEL_REVISION }}
 
       - name: Download Image Artifact
         uses: actions/download-artifact@v8
@@ -438,6 +425,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare SigLIP2 Models
+        uses: ./.github/actions/prepare-siglip2
+        with:
+          revision: ${{ env.SIGLIP2_MODEL_REVISION }}
 
       - name: Download Konifer Image Artifact
         uses: actions/download-artifact@v8
