@@ -10,6 +10,7 @@ import io.konifer.common.http.RuleDefinitionRequest
 import io.konifer.common.http.RuleProvider
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.domain.asset.AssetDataContainer
+import io.konifer.infrastructure.TemporaryFileFactory
 import io.konifer.infrastructure.rules.openai.DecisionsClient
 import io.konifer.serviceModule
 import io.kotest.matchers.shouldBe
@@ -96,7 +97,10 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
                     request.cancelAndJoin()
                 }
             }
-            Files.exists(container.getTemporaryFile()) shouldBe false
+            // Both the upload and its eager variant source must be gone when cancellation completes.
+            Files.list(TemporaryFileFactory.tempDir).use { files ->
+                files.filter { Files.isRegularFile(it) }.count() shouldBe 0L
+            }
             val missing = client.assets("/cancellation/tree").fetchInfo() as KoniferResult.Failure.Http
             missing.statusCode shouldBe 404
         }

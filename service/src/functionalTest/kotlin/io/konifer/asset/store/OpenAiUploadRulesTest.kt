@@ -588,6 +588,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
     ) = """
         api.rule-evaluation.enabled = $enableApi
         ${providers?.let { "api.rule-evaluation.providers = $it" }.orEmpty()}
+        variant-profiles.thumb { width = 64 }
         rule-definitions {
             remote-tree {
                 provider = openai
@@ -609,6 +610,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 }
             }
             "/blocked/**" {
+                transform.eager-variants = [thumb]
                 upload-ruleset {
                     default = accept
                     reject-rules = [{ rule = remote-tree, violation-response = "Tree uploads are blocked" }]

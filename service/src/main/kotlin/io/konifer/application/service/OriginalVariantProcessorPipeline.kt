@@ -18,18 +18,14 @@ import io.ktor.util.cio.readChannel
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.close
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.io.path.createLinkPointingTo
-import kotlin.io.path.deleteIfExists
 
 class OriginalVariantProcessorPipeline(
     private val transformationNormalizer: TransformationNormalizer,
@@ -93,28 +89,23 @@ class OriginalVariantProcessorPipeline(
             }
         val schedulerProcess =
             scope.async {
-                try {
-                    coroutineScope {
-                        val eagerVariantWriteChannel =
-                            eagerVariantTemporaryFile?.toFile()?.writeChannel(coroutineContext + Dispatchers.IO)
-                        launch {
-                            teeStream(
-                                source = outputChannel,
-                                firstChannel = objectStoreChannel,
-                                secondChannel = eagerVariantWriteChannel,
-                            )
-                        }
-                        originalVariantContentProcessor.process(
-                            sourceFormat = attributes.format,
-                            lqipImplementations = context.pathConfiguration.lqip,
-                            source = container.getTemporaryFile(),
-                            transformationDataContainer = transformationData,
-                            uploadRuleset = context.pathConfiguration.uploadRuleset,
+                coroutineScope {
+                    val eagerVariantWriteChannel =
+                        eagerVariantTemporaryFile?.toFile()?.writeChannel(coroutineContext + Dispatchers.IO)
+                    launch {
+                        teeStream(
+                            source = outputChannel,
+                            firstChannel = objectStoreChannel,
+                            secondChannel = eagerVariantWriteChannel,
                         )
                     }
-                } catch (e: CancellationException) {
-                    withContext(NonCancellable + Dispatchers.IO) { eagerVariantTemporaryFile?.deleteIfExists() }
-                    throw e
+                    originalVariantContentProcessor.process(
+                        sourceFormat = attributes.format,
+                        lqipImplementations = context.pathConfiguration.lqip,
+                        source = container.getTemporaryFile(),
+                        transformationDataContainer = transformationData,
+                        uploadRuleset = context.pathConfiguration.uploadRuleset,
+                    )
                 }
             }
 
@@ -136,11 +127,7 @@ class OriginalVariantProcessorPipeline(
         val objectStoreChannel = ByteChannel()
         val eagerVariantFile =
             if (hasEagerVariants) {
-                TemporaryFileFactory.createPreProcessedTempFile(attributes.format.extension).apply {
-                    // Hard reference - not a symbolic link!! This prevents the underlying file
-                    // from being deleted when the container is closed
-                    createLinkPointingTo(container.getTemporaryFile())
-                }
+                TemporaryFileFactory.createPreProcessedTempFile(attributes.format.extension)
             } else {
                 null
             }
@@ -149,6 +136,8 @@ class OriginalVariantProcessorPipeline(
         val passthroughProcess: Deferred<UploadRuleDecision> =
             scope.async {
                 runCatching {
+                    // Keep the original alive after the upload container closes.
+                    eagerVariantFile?.createLinkPointingTo(container.getTemporaryFile())
                     teeStream(
                         source = container.getTemporaryFile().readChannel(),
                         firstChannel = objectStoreChannel,
@@ -172,7 +161,7 @@ class OriginalVariantProcessorPipeline(
         )
     }
 
-    private suspend fun normalizePreProcessing(
+    private fun normalizePreProcessing(
         context: StoreRequestContext,
         attributes: Attributes,
     ): Transformation {
