@@ -32,7 +32,7 @@ class InferenceRuleEvaluator(
                 val promptScores = mutableMapOf<RulePrompt, Double>()
                 var score: Double = -1.0
                 val embeddedDefinitionPrompts = rulePromptEmbeddingService.generateEmbeddings(ruleDefinition.prompts)
-                embeddedDefinitionPrompts.forEach { (prompt, embedding) ->
+                embeddedDefinitionPrompts.forEach { [prompt, embedding] ->
                     val promptScore =
                         similarityScorer.score(
                             promptEmbedding = embedding,

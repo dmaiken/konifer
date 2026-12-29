@@ -19,6 +19,24 @@ class RuleExtensionsTest {
     }
 
     @Test
+    fun `getRuleDefinitions requires an explicit model for OpenAI rules`() {
+        val config =
+            ConfigFactory.parseString(
+                """
+                rule-definitions.tree {
+                  provider = openai
+                  prompts = ["a tree"]
+                  threshold = 0.5
+                }
+                """.trimIndent(),
+            )
+
+        shouldThrow<IllegalArgumentException> {
+            config.getRuleDefinitions()
+        }.message shouldBe "OpenAI model must be specified for rule 'tree'"
+    }
+
+    @Test
     fun `getRuleDefinitions returns named definitions from hocon map keys`() {
         val config =
             ConfigFactory.parseString(

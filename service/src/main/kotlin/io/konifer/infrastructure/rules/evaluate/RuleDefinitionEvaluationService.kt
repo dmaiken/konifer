@@ -23,6 +23,7 @@ class RuleDefinitionEvaluationService(
         if (ruleDefinitions.isEmpty()) return RuleDefinitionsEvaluationResult.none
 
         val definitionsByModel = ruleDefinitions.groupBy { it.model }
+        definitionsByModel.keys.forEach(ruleEvaluationRouter::requireAvailable)
         val transformedInputs = mutableMapOf<ModelTransformation, ModelTransformedInput>()
 
         val evaluations =

@@ -8,6 +8,7 @@ import io.konifer.domain.ports.RuleDefinitionRepository
 import io.konifer.domain.ports.RuleEvaluationProcessor
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleModel
+import io.konifer.infrastructure.EnvironmentVariable
 import io.konifer.infrastructure.datastore.DataStoreProvider
 import io.konifer.infrastructure.rules.evaluate.ChannelRuleEvaluationProcessor
 import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
@@ -25,6 +26,7 @@ import io.konifer.infrastructure.rules.inference.embedding.Siglip2ContentEmbeddi
 import io.konifer.infrastructure.rules.inference.embedding.Siglip2RulePromptEmbeddingService
 import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
 import io.konifer.infrastructure.work.synchronousChannel
+import io.ktor.server.config.ApplicationConfigurationException
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.onClose
@@ -40,6 +42,17 @@ fun rulesModule(
     shouldEnableEvaluationApi: Boolean,
 ): Module =
     module {
+        val hasConfiguredOpenAiRules = ruleDefinitions.any { it.model is RuleModel.OpenAi }
+        val openAiApiKey =
+            if (hasConfiguredOpenAiRules || shouldEnableEvaluationApi) {
+                System.getenv(EnvironmentVariable.OPENAI_API_KEY.name)?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        if (hasConfiguredOpenAiRules && openAiApiKey == null) {
+            throw ApplicationConfigurationException("OPENAI_API_KEY is required when OpenAI rules are configured")
+        }
+
         single<RuleDefinitionRepository> {
             ConfigurationRuleDefinitionRepository(ruleDefinitions)
         }
@@ -81,14 +94,18 @@ fun rulesModule(
                 onClose { service -> (service as? AutoCloseable)?.close() }
             }
         }
-        single<OpenAIClientAsync> { OpenAIOkHttpClientAsync.fromEnv() } withOptions {
-            onClose { client -> client?.close() }
+        if (openAiApiKey != null) {
+            single<OpenAIClientAsync> {
+                OpenAIOkHttpClientAsync.builder().apiKey(openAiApiKey).build()
+            } withOptions {
+                onClose { client -> client?.close() }
+            }
+            single<DecisionsApiRuleEvaluator>()
         }
-        single<DecisionsApiRuleEvaluator>()
         single<RuleEvaluationRouter> {
             RuleEvaluationRouter(
                 inferenceRuleEvaluator = if (supportsLocalEvaluation) lazy { get() } else null,
-                decisionsApiRuleEvaluator = lazy { get() },
+                decisionsApiRuleEvaluator = if (openAiApiKey != null) lazy { get() } else null,
             )
         }
         single<RuleDefinitionEvaluationService>()

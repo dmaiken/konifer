@@ -38,22 +38,30 @@ fun Config.getRuleDefinitions(): List<RuleDefinition> =
             .takeIf { it.hasPath(ConfigurationPropertyKeys.RULE_DEFINITIONS) }
             ?.getConfig(ConfigurationPropertyKeys.RULE_DEFINITIONS)
             ?.root()
-            ?.map { (ruleName, ruleDefinition) ->
+            ?.map { [ruleName, ruleDefinition] ->
                 val rootNodeConfig =
                     (ruleDefinition as? ConfigObject)?.toConfig()
                         ?: throw IllegalArgumentException("Configuration for rule '$ruleName' must be an object")
-                val config = Hocon.decodeFromConfig<ConfiguredRuleDefinition>(rootNodeConfig)
-                val model =
-                    when (config.provider) {
-                        RuleProvider.LOCAL -> RuleModel.Local(config.model.toLocalRuleModel())
-                        RuleProvider.OPEN_AI -> RuleModel.OpenAi(config.model)
+                (val provider, val model, val prompts, val threshold) = Hocon.decodeFromConfig<ConfiguredRuleDefinition>(rootNodeConfig)
+                val ruleModel =
+                    when (provider) {
+                        RuleProvider.LOCAL -> {
+                            RuleModel.Local((model ?: LocalRuleModels.SIGLIP2_BASE_PATCH16_224).toLocalRuleModel())
+                        }
+
+                        RuleProvider.OPEN_AI -> {
+                            val model =
+                                model?.takeIf { it.isNotBlank() }
+                                    ?: throw IllegalArgumentException("OpenAI model must be specified for rule '$ruleName'")
+                            RuleModel.OpenAi(model)
+                        }
                     }
 
                 RuleDefinition(
                     name = RuleName(ruleName),
-                    prompts = config.prompts.map { RulePrompt(it) },
-                    threshold = config.threshold,
-                    model = model,
+                    prompts = prompts.map { RulePrompt(it) },
+                    threshold = threshold,
+                    model = ruleModel,
                 )
             } ?: emptyList()
     } catch (e: ApplicationConfigurationException) {
@@ -65,7 +73,7 @@ private data class ConfiguredRuleDefinition(
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.PROVIDER)
     val provider: RuleProvider = RuleProvider.default,
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.MODEL)
-    val model: String = LocalRuleModels.SIGLIP2_BASE_PATCH16_224,
+    val model: String? = null,
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.PROMPTS)
     val prompts: List<String>,
     @SerialName(ConfigurationPropertyKeys.RuleDefinitionPropertyKeys.THRESHOLD)

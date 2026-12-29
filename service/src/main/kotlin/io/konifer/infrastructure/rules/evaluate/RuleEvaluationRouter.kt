@@ -1,5 +1,6 @@
 package io.konifer.infrastructure.rules.evaluate
 
+import io.konifer.domain.rules.InvalidRuleDefinitionException
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleModel
@@ -9,8 +10,12 @@ import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 
 class RuleEvaluationRouter(
     private val inferenceRuleEvaluator: Lazy<InferenceRuleEvaluator>?,
-    private val decisionsApiRuleEvaluator: Lazy<DecisionsApiRuleEvaluator>,
+    private val decisionsApiRuleEvaluator: Lazy<DecisionsApiRuleEvaluator>?,
 ) {
+    fun requireAvailable(model: RuleModel) {
+        if (model is RuleModel.OpenAi) requireDecisionsEvaluator()
+    }
+
     suspend fun evaluate(
         model: RuleModel,
         ruleDefinitions: List<RuleDefinition>,
@@ -24,11 +29,14 @@ class RuleEvaluationRouter(
 
             is RuleModel.OpenAi -> {
                 check(subject is ModelTransformedInput.Encoded) { "OpenAI evaluation requires an encoded image" }
-                decisionsApiRuleEvaluator.value.evaluate(ruleDefinitions, subject)
+                requireDecisionsEvaluator().value.evaluate(ruleDefinitions, subject)
             }
 
             RuleModel.Unspecified -> {
                 throw IllegalArgumentException("Rule model must be specified")
             }
         }
+
+    private fun requireDecisionsEvaluator(): Lazy<DecisionsApiRuleEvaluator> =
+        decisionsApiRuleEvaluator ?: throw InvalidRuleDefinitionException("OpenAI rule evaluation is not configured")
 }

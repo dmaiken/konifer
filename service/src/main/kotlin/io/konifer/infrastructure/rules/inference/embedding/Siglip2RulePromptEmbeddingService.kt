@@ -149,10 +149,10 @@ class Siglip2RulePromptEmbeddingService(
 
         val embeddingsByCacheKey = cachedPrompts + generatedPrompts
 
-        return promptKeys.associate { promptKey ->
-            promptKey.rulePrompt to
-                checkNotNull(embeddingsByCacheKey[promptKey.cacheKey]) {
-                    "Embeddings for prompt '${promptKey.rulePrompt.prompt}' were not generated"
+        return promptKeys.associate { (val rulePrompt, val cacheKey) ->
+            rulePrompt to
+                checkNotNull(embeddingsByCacheKey[cacheKey]) {
+                    "Embeddings for prompt '${rulePrompt.prompt}' were not generated"
                 }
         }
     }
@@ -181,24 +181,23 @@ class Siglip2RulePromptEmbeddingService(
             prompts
                 .chunked(EMBEDDING_BATCH_SIZE)
                 .forEach { batch ->
-                    val timed =
-                        measureTimedValue {
-                            generateBatch(
-                                ortEnvironment = ortEnvironment,
-                                ortSession = session,
-                                tokenizer = tokenizer,
-                                prompts = batch,
-                            )
-                        }
+                    (val value, val duration) = measureTimedValue {
+                        generateBatch(
+                            ortEnvironment = ortEnvironment,
+                            ortSession = session,
+                            tokenizer = tokenizer,
+                            prompts = batch,
+                        )
+                    }
 
                     embeddingCacheRepository.storeAll(
                         embeddingModel = EmbeddingModel.SIGLIP2_BASE_PATCH16_224_TEXT,
-                        prompts = timed.value,
+                        prompts = value,
                     )
-                    promptEmbeddings.putAll(timed.value)
+                    promptEmbeddings.putAll(value)
 
                     logger.info(
-                        "Generated embeddings for ${batch.size} prompts in ${timed.duration.inWholeMilliseconds}ms",
+                        "Generated embeddings for ${batch.size} prompts in ${duration.inWholeMilliseconds}ms",
                     )
                 }
 
@@ -223,7 +222,7 @@ class Siglip2RulePromptEmbeddingService(
                 .first()
                 .second.inputIds.size
 
-        encoded.forEach { (prompt, tokens) ->
+        encoded.forEach { [prompt, tokens] ->
             require(tokens.inputIds.size == sequenceLength) {
                 "Prompt '$prompt' tokenized to ${tokens.inputIds.size} tokens, expected $sequenceLength"
             }
@@ -235,7 +234,7 @@ class Siglip2RulePromptEmbeddingService(
         val inputIds = LongArray(encoded.size * sequenceLength)
         val attentionMask = LongArray(encoded.size * sequenceLength)
 
-        encoded.forEachIndexed { row, (_, tokens) ->
+        encoded.forEachIndexed { row, [_, tokens] ->
             tokens.inputIds.copyInto(
                 destination = inputIds,
                 destinationOffset = row * sequenceLength,
@@ -283,7 +282,7 @@ class Siglip2RulePromptEmbeddingService(
 
                     return prompts
                         .zip(embeddings)
-                        .associate { (prompt, embedding) ->
+                        .associate { [prompt, embedding] ->
                             prompt to embedding.l2Normalize()
                         }
                 }

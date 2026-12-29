@@ -7,6 +7,7 @@ enum class EnvironmentVariable {
     IN_MEMORY,
     PG_USER,
     PG_PASSWORD,
+    OPENAI_API_KEY,
     S3_SECRET_KEY,
     URL_SIGNING_SECRET_KEY,
 }

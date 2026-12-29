@@ -28,7 +28,7 @@ class RuleDefinitionEvaluationServiceTest {
     @TempDir
     lateinit var temporaryDirectory: Path
 
-    private val router = mockk<RuleEvaluationRouter>()
+    private val router = mockk<RuleEvaluationRouter>(relaxUnitFun = true)
     private val processor = spyk(VipsModelProcessor())
     private val service = RuleDefinitionEvaluationService(router, processor)
 
