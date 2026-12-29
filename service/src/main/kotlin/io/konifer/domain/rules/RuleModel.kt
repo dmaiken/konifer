@@ -25,10 +25,5 @@ sealed interface RuleModel {
         val modelId: String,
     ) : RuleModel
 
-    /**
-     * Placeholder if not specified. We will try to deduce the model configuration based on what is enabled.
-     * If rule definitions activate more than one model, this will throw when used.
-     */
-    data object Unspecified : RuleModel
 //    data class Jev(val modelId: String) : RuleModel
 }

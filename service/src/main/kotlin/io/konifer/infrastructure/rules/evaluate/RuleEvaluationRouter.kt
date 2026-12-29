@@ -13,7 +13,10 @@ class RuleEvaluationRouter(
     private val decisionsApiRuleEvaluator: Lazy<DecisionsApiRuleEvaluator>?,
 ) {
     fun requireAvailable(model: RuleModel) {
-        if (model is RuleModel.OpenAi) requireDecisionsEvaluator()
+        when (model) {
+            is RuleModel.Local -> requireLocalEvaluator()
+            is RuleModel.OpenAi -> requireDecisionsEvaluator()
+        }
     }
 
     suspend fun evaluate(
@@ -24,18 +27,17 @@ class RuleEvaluationRouter(
         when (model) {
             is RuleModel.Local -> {
                 check(subject is ModelTransformedInput.Tensor) { "Local evaluation requires a tensor" }
-                checkNotNull(inferenceRuleEvaluator).value.evaluate(ruleDefinitions, subject)
+                requireLocalEvaluator().value.evaluate(ruleDefinitions, subject)
             }
 
             is RuleModel.OpenAi -> {
                 check(subject is ModelTransformedInput.Encoded) { "OpenAI evaluation requires an encoded image" }
                 requireDecisionsEvaluator().value.evaluate(ruleDefinitions, subject)
             }
-
-            RuleModel.Unspecified -> {
-                throw IllegalArgumentException("Rule model must be specified")
-            }
         }
+
+    private fun requireLocalEvaluator(): Lazy<InferenceRuleEvaluator> =
+        inferenceRuleEvaluator ?: throw InvalidRuleDefinitionException("Local rule evaluation is not configured")
 
     private fun requireDecisionsEvaluator(): Lazy<DecisionsApiRuleEvaluator> =
         decisionsApiRuleEvaluator ?: throw InvalidRuleDefinitionException("OpenAI rule evaluation is not configured")

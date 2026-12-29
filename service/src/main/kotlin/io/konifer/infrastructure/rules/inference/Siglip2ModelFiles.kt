@@ -18,6 +18,12 @@ object Siglip2ModelFiles {
         ).firstOrNull { Files.isDirectory(it) }
             ?: Path.of(DEFAULT_MODEL_DIR)
 
+    fun isAvailable(directory: Path = modelDir()): Boolean =
+        listOf(VISION_MODEL, TEXT_MODEL, TOKENIZER).all { fileName ->
+            val path = directory.resolve(fileName)
+            Files.isRegularFile(path) && Files.isReadable(path)
+        }
+
     fun visionModel(): Path = requiredFile(VISION_MODEL)
 
     fun textModel(): Path = requiredFile(TEXT_MODEL)

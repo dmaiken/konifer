@@ -5,12 +5,14 @@ import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import com.sun.net.httpserver.HttpServer
 import io.konifer.BaseFunctionalTest
 import io.konifer.ImageFactory
+import io.konifer.KoniferTestScope
 import io.konifer.common.http.ErrorCode
 import io.konifer.common.http.EvaluateRuleDefinitionsRequest
 import io.konifer.common.http.RuleDefinitionRequest
 import io.konifer.common.http.RuleProvider
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
+import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.konifer.matchers.shouldBeSuccessful
@@ -22,6 +24,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.server.config.ApplicationConfigurationException
+import io.mockk.every
+import io.mockk.mockkObject
 import io.mockk.spyk
 import io.mockk.verify
 import kotlinx.serialization.json.Json
@@ -30,6 +34,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.junitpioneer.jupiter.ClearEnvironmentVariable
@@ -38,6 +43,7 @@ import org.koin.core.module.dsl.onClose
 import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 import java.net.InetSocketAddress
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
@@ -59,13 +65,70 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 null
             }
 
-        testInMemoryHandle(configuration = localConfiguration).use { it.start() }
+        mockkObject(Siglip2ModelFiles) {
+            testInMemoryHandle(configuration = localConfiguration).use { it.start() }
+            verify(exactly = if (configureLocalRule) 1 else 0) { Siglip2ModelFiles.visionModel() }
+        }
+    }
+
+    @Test
+    @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
+    fun `evaluation API requires at least one provider`(
+        @TempDir directory: Path,
+    ) {
+        mockkObject(Siglip2ModelFiles) {
+            every { Siglip2ModelFiles.modelDir() } returns directory
+            testInMemoryHandle(configuration = "api.rule-evaluation.enabled = true").use { handle ->
+                shouldThrow<ApplicationConfigurationException> { handle.start() }.message shouldBe
+                    "Rule evaluation API requires a readable SigLIP2 model pack or OPENAI_API_KEY"
+            }
+        }
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `configured local rules require models even with an OpenAI key`(
+        @TempDir directory: Path,
+    ) {
+        mockkObject(Siglip2ModelFiles) {
+            every { Siglip2ModelFiles.modelDir() } returns directory
+            testInMemoryHandle(configuration = """rule-definitions.tree { prompts = ["tree"], threshold = 0.5 }""").use { handle ->
+                shouldThrow<ApplicationConfigurationException> { handle.start() }.message shouldBe
+                    "Local rules require a complete, readable SigLIP2 model pack in $directory"
+            }
+        }
+    }
+
+    @Test
+    @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
+    fun `ad hoc evaluation loads local models only on first local request`() {
+        mockkObject(Siglip2ModelFiles) {
+            testInMemoryHandle(configuration = "api.rule-evaluation.enabled = true").use { handle ->
+                handle.start()
+                verify(exactly = 0) { Siglip2ModelFiles.visionModel() }
+                handle.test {
+                    val (image, attributes) = ImageFactory.testImage()
+                    repeat(2) {
+                        konifer()
+                            .evaluateRules(
+                                format = attributes.format,
+                                bytes = image,
+                                request =
+                                    EvaluateRuleDefinitionsRequest(
+                                        definitions = listOf(RuleDefinitionRequest("tree", listOf("a tree"), 0.5)),
+                                    ),
+                            ).shouldBeSuccessful()
+                    }
+                }
+                verify(exactly = 1) { Siglip2ModelFiles.visionModel() }
+            }
+        }
     }
 
     @Test
     @ClearEnvironmentVariable(key = "OPENAI_API_KEY")
     fun `configured OpenAI upload rules require an API key at startup`() {
-        testInMemoryHandle(configuration = configuration).use { handle ->
+        testInMemoryHandle(configuration = configuration()).use { handle ->
             shouldThrow<ApplicationConfigurationException> { handle.start() }.message shouldBe
                 "OPENAI_API_KEY is required when OpenAI rules are configured"
         }
@@ -106,9 +169,20 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         verify(exactly = 0) { modelProcessor.process(any(), any(), any(), any()) }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
     @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
-    fun `OpenAI upload rules accept or reject images with the evaluation endpoint disabled`() {
+    fun `OpenAI rules work without local models`(
+        enableApi: Boolean,
+        @TempDir directory: Path,
+    ) {
+        mockkObject(Siglip2ModelFiles) {
+            every { Siglip2ModelFiles.modelDir() } returns directory
+            exerciseOpenAiRules(enableApi)
+        }
+    }
+
+    private fun exerciseOpenAiRules(enableApi: Boolean) {
         val clientCreations = AtomicInteger()
         val requests = ConcurrentLinkedQueue<JsonObject>()
         val decisions = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -126,7 +200,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         val imageProcessor = spyk(VipsImageProcessor())
         try {
             testInMemory(
-                configuration = configuration,
+                configuration = configuration(enableApi),
                 modules =
                     listOf(
                         module {
@@ -147,16 +221,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             ) {
                 val image = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
                 val client = konifer()
-                client
-                    .evaluateRules(
-                        format = ImageFormat.JPEG,
-                        bytes = image,
-                        request =
-                            EvaluateRuleDefinitionsRequest(
-                                definitions = listOf(RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5)),
-                            ),
-                    ).shouldHaveHttpError(404)
-                clientCreations.get() shouldBe 0
+                verifyEvaluationApi(image, enableApi, clientCreations)
 
                 val accepted =
                     client
@@ -182,7 +247,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         }
 
         verify(exactly = 1) { imageProcessor.preprocess(any(), any(), any(), any(), any()) }
-        requests.size shouldBe 2
+        requests.size shouldBe (if (enableApi) 3 else 2)
         requests.forEach { request ->
             request.getValue("model").jsonPrimitive.content shouldBe "test-decisions-model"
             val input =
@@ -203,9 +268,41 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         }
     }
 
-    private val configuration =
+    private suspend fun KoniferTestScope.verifyEvaluationApi(
+        image: ByteArray,
+        enableApi: Boolean,
+        clientCreations: AtomicInteger,
+    ) {
+        val local = RuleDefinitionRequest("local-tree", listOf("a tree"), 0.5)
+        val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "test-decisions-model")
+
+        suspend fun evaluate(rules: List<RuleDefinitionRequest>) =
+            konifer().evaluateRules(
+                format = ImageFormat.JPEG,
+                bytes = image,
+                request = EvaluateRuleDefinitionsRequest(definitions = rules),
+            )
+        if (enableApi) {
+            for (rules in listOf(listOf(local), listOf(local.copy(provider = RuleProvider.LOCAL)), listOf(remote, local))) {
+                val error = evaluate(rules).shouldHaveHttpError(400)
+                error.code shouldBe ErrorCode.INVALID_REQUEST
+                error.message shouldBe "Local rule evaluation is not configured"
+            }
+            clientCreations.get() shouldBe 0
+            evaluate(listOf(remote))
+                .shouldBeSuccessful()
+                .body.results
+                .single()
+                .matched shouldBe true
+        } else {
+            evaluate(listOf(local)).shouldHaveHttpError(404)
+            clientCreations.get() shouldBe 0
+        }
+    }
+
+    private fun configuration(enableApi: Boolean = false) =
         """
-        api.rule-evaluation.enabled = false
+        api.rule-evaluation.enabled = $enableApi
         rule-definitions {
             remote-tree {
                 provider = openai

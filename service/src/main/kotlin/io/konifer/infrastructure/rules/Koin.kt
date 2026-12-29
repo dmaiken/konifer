@@ -16,6 +16,7 @@ import io.konifer.infrastructure.rules.evaluate.RuleEvaluationRouter
 import io.konifer.infrastructure.rules.inference.InferenceRuleEvaluator
 import io.konifer.infrastructure.rules.inference.OnnxSessionFactory
 import io.konifer.infrastructure.rules.inference.Siglip2LogitSimilarityScorer
+import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
 import io.konifer.infrastructure.rules.inference.SimilarityScorer
 import io.konifer.infrastructure.rules.inference.embedding.ContentEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.EmbeddingCacheRepository
@@ -27,6 +28,7 @@ import io.konifer.infrastructure.rules.inference.embedding.Siglip2RulePromptEmbe
 import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
 import io.konifer.infrastructure.work.synchronousChannel
 import io.ktor.server.config.ApplicationConfigurationException
+import io.ktor.util.logging.KtorSimpleLogger
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.createdAtStart
 import org.koin.core.module.dsl.onClose
@@ -57,51 +59,27 @@ fun rulesModule(
             ConfigurationRuleDefinitionRepository(ruleDefinitions)
         }
         val localDefinitions = ruleDefinitions.filter { it.model is RuleModel.Local }
-        val supportsLocalEvaluation = localDefinitions.isNotEmpty() || shouldEnableEvaluationApi
+        val supportsLocalEvaluation = (localDefinitions.isNotEmpty() || shouldEnableEvaluationApi) && Siglip2ModelFiles.isAvailable()
+        if (localDefinitions.isNotEmpty() && !supportsLocalEvaluation) {
+            throw ApplicationConfigurationException(
+                "Local rules require a complete, readable SigLIP2 model pack in ${Siglip2ModelFiles.modelDir()}",
+            )
+        }
+        if (shouldEnableEvaluationApi && !supportsLocalEvaluation && openAiApiKey == null) {
+            throw ApplicationConfigurationException(
+                "Rule evaluation API requires a readable SigLIP2 model pack or OPENAI_API_KEY",
+            )
+        }
+
         if (supportsLocalEvaluation) {
-            when (dataStoreProvider) {
-                DataStoreProvider.IN_MEMORY -> single<InMemoryEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
-                DataStoreProvider.POSTGRES -> single<PostgresEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
-            }
-            single<Siglip2LogitSimilarityScorer>() bind SimilarityScorer::class
-            single<InferenceRuleEvaluator>()
-            val ortEnvironment = OrtEnvironment.getEnvironment()
-            single<OnnxSessionFactory> {
-                OnnxSessionFactory(ortEnvironment)
-            } withOptions {
-                createdAtStart()
-            }
-            single<Siglip2ContentEmbeddingService> {
-                Siglip2ContentEmbeddingService(
-                    ortEnvironment = ortEnvironment,
-                    onnxSessionFactory = get(),
-                )
-            } withOptions {
-                bindType<ContentEmbeddingService>()
-                createdAtStart()
-                onClose { service -> service?.close() }
-            }
-            single<RulePromptEmbeddingService> {
-                Siglip2RulePromptEmbeddingService(
-                    ortEnvironment = ortEnvironment,
-                    onnxSessionFactory = get(),
-                    ruleDefinitions = localDefinitions,
-                    embeddingCacheRepository = get(),
-                    allowEmbeddingCacheMiss = shouldEnableEvaluationApi,
-                )
-            } withOptions {
-                createdAtStart()
-                onClose { service -> (service as? AutoCloseable)?.close() }
-            }
+            includes(localRulesModule(localDefinitions, dataStoreProvider, shouldEnableEvaluationApi))
         }
         if (openAiApiKey != null) {
-            single<OpenAIClientAsync> {
-                OpenAIOkHttpClientAsync.builder().apiKey(openAiApiKey).build()
-            } withOptions {
-                onClose { client -> client?.close() }
-            }
-            single<DecisionsApiRuleEvaluator>()
+            includes(openAiRulesModule(openAiApiKey))
         }
+        KtorSimpleLogger("io.konifer.infrastructure.rules").info(
+            "Rule evaluation enabled providers: local=$supportsLocalEvaluation, openai=${openAiApiKey != null}",
+        )
         single<RuleEvaluationRouter> {
             RuleEvaluationRouter(
                 inferenceRuleEvaluator = if (supportsLocalEvaluation) lazy { get() } else null,
@@ -117,4 +95,54 @@ fun rulesModule(
                 )
             } bind RuleEvaluationProcessor::class
         }
+    }
+
+private fun localRulesModule(
+    localDefinitions: List<RuleDefinition>,
+    dataStoreProvider: DataStoreProvider,
+    shouldEnableEvaluationApi: Boolean,
+): Module =
+    module {
+        when (dataStoreProvider) {
+            DataStoreProvider.IN_MEMORY -> single<InMemoryEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
+            DataStoreProvider.POSTGRES -> single<PostgresEmbeddingCacheRepository>() bind EmbeddingCacheRepository::class
+        }
+        single<Siglip2LogitSimilarityScorer>() bind SimilarityScorer::class
+        single<InferenceRuleEvaluator>()
+        single<OrtEnvironment> { OrtEnvironment.getEnvironment() }
+        single<OnnxSessionFactory> {
+            OnnxSessionFactory(get())
+        }
+        single<Siglip2ContentEmbeddingService> {
+            Siglip2ContentEmbeddingService(
+                ortEnvironment = get(),
+                onnxSessionFactory = get(),
+            )
+        } withOptions {
+            bindType<ContentEmbeddingService>()
+            if (localDefinitions.isNotEmpty()) createdAtStart()
+            onClose { service -> service?.close() }
+        }
+        single<RulePromptEmbeddingService> {
+            Siglip2RulePromptEmbeddingService(
+                ortEnvironment = get(),
+                onnxSessionFactory = get(),
+                ruleDefinitions = localDefinitions,
+                embeddingCacheRepository = get(),
+                allowEmbeddingCacheMiss = shouldEnableEvaluationApi,
+            )
+        } withOptions {
+            if (localDefinitions.isNotEmpty()) createdAtStart()
+            onClose { service -> (service as? AutoCloseable)?.close() }
+        }
+    }
+
+private fun openAiRulesModule(openAiApiKey: String): Module =
+    module {
+        single<OpenAIClientAsync> {
+            OpenAIOkHttpClientAsync.builder().apiKey(openAiApiKey).build()
+        } withOptions {
+            onClose { client -> client?.close() }
+        }
+        single<DecisionsApiRuleEvaluator>()
     }

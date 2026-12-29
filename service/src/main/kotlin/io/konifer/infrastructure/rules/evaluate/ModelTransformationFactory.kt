@@ -37,7 +37,6 @@ object ModelTransformationFactory {
         when (model) {
             is RuleModel.Local -> siglip2ModelTransformation
             is RuleModel.OpenAi -> createOpenAiTransformation(sourceFormat)
-            RuleModel.Unspecified -> throw IllegalArgumentException("Rule model must be specified")
         }
 
     private fun createOpenAiTransformation(sourceFormat: ImageFormat): ModelTransformation {
