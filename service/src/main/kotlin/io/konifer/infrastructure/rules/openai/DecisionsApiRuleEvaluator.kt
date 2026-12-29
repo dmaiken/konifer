@@ -1,29 +1,51 @@
 package io.konifer.infrastructure.rules.openai
 
 import com.openai.client.OpenAIClientAsync
+import com.openai.client.okhttp.OpenAIOkHttpClientAsync
+import com.openai.core.http.HttpResponseFor
+import com.openai.errors.OpenAIException
+import com.openai.errors.OpenAIServiceException
 import com.openai.models.decisions.Decision
 import com.openai.models.decisions.DecisionCreateParams
 import com.openai.models.decisions.DecisionInputImage
 import com.openai.models.decisions.DecisionInputItem
 import com.openai.models.decisions.DecisionInputMessage
 import com.openai.models.decisions.DecisionInputPart
-import io.konifer.domain.rules.EvaluationScore
+import io.konifer.domain.rules.InvalidRuleEvaluationResponseException
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
+import io.konifer.domain.rules.RuleEvaluationException
 import io.konifer.domain.rules.RuleEvaluationResult
+import io.konifer.domain.rules.RuleEvaluationTimeoutException
 import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.rules.RuleEvaluator
 import io.konifer.infrastructure.vips.processor.ModelTransformedInput
+import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.asDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.io.encoding.Base64
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+
+private val requestTimeout = 30.seconds
+
+fun decisionsClientBuilder(apiKey: String) =
+    OpenAIOkHttpClientAsync
+        .builder()
+        .apiKey(apiKey)
+        .timeout(requestTimeout.toJavaDuration())
+        .maxRetries(0)
 
 class DecisionsApiRuleEvaluator(
     client: OpenAIClientAsync,
+    private val timeout: Duration = requestTimeout,
 ) : RuleEvaluator<ModelTransformedInput.Encoded> {
-    private val decisions = client.decisions()
+    private val decisions = client.decisions().withRawResponse()
+    private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
 
     override suspend fun evaluate(
         ruleDefinitions: List<RuleDefinition>,
@@ -39,33 +61,64 @@ class DecisionsApiRuleEvaluator(
                     .groupBy { (it.model as RuleModel.OpenAi).modelId }
                     .map { [model, definitions] ->
                         async {
-                            val response =
-                                decisions
-                                    .create(
-                                        createDecisionsRequest(
-                                            definitions = definitions,
-                                            subject = subject,
-                                            model = model,
-                                        ),
-                                    ).await()
-
-                            val definitionsByName = ruleDefinitions.associateBy { it.name.value }
-
-                            val answers = response.answersOrThrow()
-                            check(answers.size == definitions.size) {
-                                "Number of answers (${answers.size}) does not match number of questions (${definitions.size})"
-                            }
-                            answers.map { answer ->
-                                processAnswer(
-                                    answer = answer,
-                                    definitionsByName = definitionsByName,
-                                )
-                            }
+                            val request = createDecisionsRequest(subject, definitions, model)
+                            evaluateBatch(request, definitions)
                         }
                     }.awaitAll()
 
             RuleDefinitionsEvaluationResult(evaluations.flatten())
         }
+
+    private suspend fun evaluateBatch(
+        request: DecisionCreateParams,
+        definitions: List<RuleDefinition>,
+    ): List<RuleEvaluationResult> =
+        try {
+            withTimeoutOrNull(timeout) {
+                // Keep the response cleanup callback installed even if the caller stops waiting.
+                decisions
+                    .create(request)
+                    .thenApply { response ->
+                        response.use { it.evaluateAnswers(definitions) }
+                    }.asDeferred()
+                    .await()
+            } ?: throw logFailure(RuleEvaluationTimeoutException())
+        } catch (e: OpenAIException) {
+            throw translateFailure(e)
+        }
+
+    private fun HttpResponseFor<Decision>.evaluateAnswers(definitions: List<RuleDefinition>): List<RuleEvaluationResult> =
+        try {
+            val decision: Decision? = parse()
+            val answers = decision?.answersOrThrow() ?: throw InvalidRuleEvaluationResponseException()
+            answers.toRuleResults(definitions)
+        } catch (e: OpenAIException) {
+            throw translateFailure(e, statusCode(), requestId().orElse(null))
+        } catch (e: RuleEvaluationException) {
+            logFailure(e, statusCode(), requestId().orElse(null))
+            throw e
+        }
+
+    // SDK exceptions can contain upstream response bodies. Only propagate the safe category.
+    private fun translateFailure(
+        error: OpenAIException,
+        status: Int? = (error as? OpenAIServiceException)?.statusCode(),
+        requestId: String? =
+            error
+                .headers()
+                .orElse(null)
+                ?.values("x-request-id")
+                ?.firstOrNull(),
+    ): RuleEvaluationException = logFailure(error.toRuleEvaluationException(), status, requestId)
+
+    private fun logFailure(
+        failure: RuleEvaluationException,
+        status: Int? = null,
+        requestId: String? = null,
+    ): RuleEvaluationException {
+        logger.warn("Decisions failure category={} status={} requestId={}", failure::class.simpleName, status, requestId)
+        return failure
+    }
 
     private fun createDecisionsRequest(
         subject: ModelTransformedInput.Encoded,
@@ -104,24 +157,5 @@ class DecisionsApiRuleEvaluator(
         }
 
         return builder.build()
-    }
-
-    private fun processAnswer(
-        answer: Decision.Answer,
-        definitionsByName: Map<String, RuleDefinition>,
-    ): RuleEvaluationResult {
-        val predicateAnswer = answer.asPredicate()
-        val definition = checkNotNull(definitionsByName[predicateAnswer.nameOrThrow()])
-        val probability = predicateAnswer.probabilityOrThrow()
-
-        return RuleEvaluationResult(
-            ruleDefinition = definition,
-            evaluationScore =
-                EvaluationScore(
-                    score = probability,
-                    matched = probability >= definition.threshold.value,
-                ),
-            promptScores = mapOf(definition.prompts.single() to probability),
-        )
     }
 }

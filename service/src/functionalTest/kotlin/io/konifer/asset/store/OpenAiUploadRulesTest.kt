@@ -1,9 +1,9 @@
 package io.konifer.asset.store
 
 import com.openai.client.OpenAIClientAsync
-import com.openai.client.okhttp.OpenAIOkHttpClientAsync
-import com.sun.net.httpserver.HttpServer
 import io.konifer.BaseFunctionalTest
+import io.konifer.DecisionsStub
+import io.konifer.DecisionsStub.Reply
 import io.konifer.ImageFactory
 import io.konifer.KoniferTestScope
 import io.konifer.common.http.AssetSourceRequest
@@ -16,6 +16,7 @@ import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
 import io.konifer.infrastructure.asset.ExternalSourceResolver
 import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
+import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.konifer.matchers.shouldBeSuccessful
@@ -31,8 +32,6 @@ import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.spyk
 import io.mockk.verify
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -42,14 +41,11 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.junitpioneer.jupiter.ClearEnvironmentVariable
 import org.junitpioneer.jupiter.SetEnvironmentVariable
-import org.koin.core.module.dsl.onClose
-import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
-import java.net.InetSocketAddress
 import java.nio.file.Path
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.encoding.Base64
+import kotlin.time.Duration.Companion.seconds
 
 class OpenAiUploadRulesTest : BaseFunctionalTest() {
     @ParameterizedTest
@@ -231,46 +227,13 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
     }
 
     private fun exerciseOpenAiRules(enableApi: Boolean) {
-        val clientCreations = AtomicInteger()
-        val requests = ConcurrentLinkedQueue<JsonObject>()
-        val decisions = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        decisions.createContext("/v1/decisions") { exchange ->
-            exchange.use {
-                val request = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
-                requests.add(request)
-                val answers =
-                    request.getValue("questions").jsonArray.reversed().joinToString { question ->
-                        val name = question.jsonObject.getValue("name")
-                        """{"name":$name,"type":"predicate","probability":0.9}"""
-                    }
-                val response = """{"answers":[$answers]}""".encodeToByteArray()
-                exchange.responseHeaders.set("Content-Type", "application/json")
-                exchange.sendResponseHeaders(200, response.size.toLong())
-                exchange.responseBody.write(response)
-            }
-        }
-        decisions.start()
         val imageProcessor = spyk(VipsImageProcessor())
-        try {
+        DecisionsStub().use { stub ->
+            val requests = stub.requests
+            val clientCreations = stub.clientCreations
             testInMemory(
                 configuration = configuration(enableApi),
-                modules =
-                    listOf(
-                        module {
-                            single<OpenAIClientAsync> {
-                                clientCreations.incrementAndGet()
-                                OpenAIOkHttpClientAsync
-                                    .builder()
-                                    .apiKey("test-key")
-                                    .baseUrl("http://127.0.0.1:${decisions.address.port}/v1")
-                                    .maxRetries(0)
-                                    .build()
-                            } withOptions {
-                                onClose { client -> client?.close() }
-                            }
-                            single<VipsImageProcessor> { imageProcessor }
-                        },
-                    ),
+                modules = listOf(stub.clientModule, module { single<VipsImageProcessor> { imageProcessor } }),
             ) {
                 val image = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
                 val client = konifer()
@@ -295,38 +258,125 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
                 clientCreations.get() shouldBe 1
             }
-        } finally {
-            decisions.stop(0)
-        }
-
-        verify(exactly = 1) { imageProcessor.preprocess(any(), any(), any(), any(), any()) }
-        requests.size shouldBe (if (enableApi) 3 else 2)
-        if (enableApi) {
-            requests.first().getValue("questions").jsonArray.map {
-                it.jsonObject
-                    .getValue("instructions")
-                    .jsonPrimitive.content
-            } shouldBe listOf("Apple", "apple")
-        }
-        requests.forEach { request ->
-            request.getValue("model").jsonPrimitive.content shouldBe "test-decisions-model"
-            val input =
-                request
-                    .getValue("input")
-                    .jsonArray
-                    .single()
-                    .jsonObject
-            val image =
-                input
-                    .getValue("content")
-                    .jsonArray
-                    .single()
-                    .jsonObject
-            val imageUrl = image.getValue("image_url").jsonPrimitive.content
-            imageUrl shouldStartWith "data:image/jpeg;base64,/9j/"
-            Base64.decode(imageUrl.substringAfter(',')).shouldHaveNoEmbeddedMetadata()
+            verify(exactly = 1) { imageProcessor.preprocess(any(), any(), any(), any(), any()) }
+            requests.size shouldBe (if (enableApi) 3 else 2)
+            if (enableApi) {
+                requests.first().getValue("questions").jsonArray.map {
+                    it.jsonObject
+                        .getValue("instructions")
+                        .jsonPrimitive.content
+                } shouldBe listOf("Apple", "apple")
+            }
+            requests.forEach { request ->
+                request.getValue("model").jsonPrimitive.content shouldBe "test-decisions-model"
+                val input =
+                    request
+                        .getValue("input")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                val image =
+                    input
+                        .getValue("content")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                val imageUrl = image.getValue("image_url").jsonPrimitive.content
+                imageUrl shouldStartWith "data:image/jpeg;base64,/9j/"
+                Base64.decode(imageUrl.substringAfter(',')).shouldHaveNoEmbeddedMetadata()
+            }
         }
     }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `Decisions deadline aborts a delayed upload without persisting it`() {
+        DecisionsStub().use { stub ->
+            stub.reply = Reply(200, "{}", delayMillis = 8000)
+            val shortDeadline =
+                module {
+                    single<DecisionsApiRuleEvaluator> { DecisionsApiRuleEvaluator(get(), 5.seconds) }
+                }
+            testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule, shortDeadline)) {
+                val (image, attributes) = ImageFactory.testImage()
+                val client = konifer()
+                val error = client.storeAsset("blocked/tree", attributes.format, StoreAssetRequest(), image).shouldHaveHttpError(504)
+                error.code shouldBe ErrorCode.RULE_EVALUATION_TIMEOUT
+                client.fetchAssetInfo("blocked/tree").shouldHaveHttpError(404)
+                stub.requests.size shouldBe 1
+            }
+        }
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `Decisions failures abort evaluation and uploads without retries or persistence`() {
+        DecisionsStub().use { stub ->
+            testInMemory(configuration = configuration(true), modules = listOf(stub.clientModule)) {
+                val image = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
+                val client = konifer()
+                val remote = RuleDefinitionRequest("remote-tree", listOf("a tree"), 0.5, RuleProvider.OPEN_AI, "test-decisions-model")
+
+                suspend fun evaluate(vararg rules: RuleDefinitionRequest) =
+                    client.evaluateRules(
+                        format = ImageFormat.JPEG,
+                        bytes = image,
+                        request = EvaluateRuleDefinitionsRequest(definitions = rules.toList()),
+                    )
+
+                evaluate(remote).shouldBeSuccessful()
+                for ((reply, case) in failures) {
+                    stub.reply = reply
+                    val before = stub.requests.size
+                    val evaluation = evaluate(remote).shouldHaveHttpError(case.status)
+                    evaluation.code shouldBe case.code
+                    evaluation.message shouldBe case.message
+                    for (path in listOf("allowed/tree", "blocked/tree")) {
+                        val upload = client.storeAsset(path, ImageFormat.JPEG, StoreAssetRequest(), image).shouldHaveHttpError(case.status)
+                        upload.code shouldBe case.code
+                        upload.message shouldBe case.message
+                        client.fetchAssetInfo(path).shouldHaveHttpError(404)
+                    }
+                    stub.requests.size shouldBe before + 3
+                }
+                stub.reply =
+                    Reply(
+                        200,
+                        """{"answers":[{"type":"predicate","name":"remote-tree","probability":1.0},{"type":"refusal","name":"other"}]}""",
+                    )
+                evaluate(remote, remote.copy(name = "other")).shouldHaveHttpError(422).code shouldBe ErrorCode.RULE_EVALUATION_REFUSED
+                stub.reply = null
+                evaluate(remote).shouldBeSuccessful()
+            }
+        }
+    }
+
+    private data class ExpectedFailure(
+        val status: Int,
+        val code: ErrorCode,
+        val message: String,
+    )
+
+    private val refused = ExpectedFailure(422, ErrorCode.RULE_EVALUATION_REFUSED, "Rule evaluation was refused")
+    private val invalid = ExpectedFailure(502, ErrorCode.RULE_EVALUATION_INVALID_RESPONSE, "Invalid response from rule evaluation provider")
+    private val unavailable = ExpectedFailure(503, ErrorCode.RULE_EVALUATION_UNAVAILABLE, "Rule evaluation provider is unavailable")
+    private val timeout = ExpectedFailure(504, ErrorCode.RULE_EVALUATION_TIMEOUT, "Rule evaluation timed out")
+
+    private val failures =
+        listOf(
+            Reply(200, """{"answers":[{"name":"remote-tree","type":"refusal"}]}""") to refused,
+            Reply(200, """{"answers":[{"type":"choice","name":"remote-tree"}]}""") to invalid,
+            Reply(200, """{"answers":[{"type":"predicate","name":"remote-tree"}]}""") to invalid,
+            Reply(200, """{"answers":[null]}""") to invalid,
+            Reply(200, "{}") to invalid,
+            Reply(200, "null") to invalid,
+            Reply(200, "private malformed response") to invalid,
+            Reply(400, """{"error":{"message":"private model details"}}""") to invalid,
+            Reply(401, """{"error":{"message":"private credentials"}}""") to unavailable,
+            Reply(429, """{"error":{"message":"private quota"}}""") to unavailable,
+            Reply(500, """{"error":{"message":"private failure"}}""") to unavailable,
+            Reply(504, """{"error":{"message":"private failure"}}""") to timeout,
+        )
 
     private suspend fun KoniferTestScope.verifyEvaluationApi(
         image: ByteArray,

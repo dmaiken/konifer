@@ -2,7 +2,6 @@ package io.konifer.infrastructure.rules
 
 import ai.onnxruntime.OrtEnvironment
 import com.openai.client.OpenAIClientAsync
-import com.openai.client.okhttp.OpenAIOkHttpClientAsync
 import io.konifer.application.usecase.evaluate.EvaluateRuleDefinitionUseCase
 import io.konifer.domain.ports.RuleDefinitionRepository
 import io.konifer.domain.ports.RuleEvaluationProcessor
@@ -26,6 +25,7 @@ import io.konifer.infrastructure.rules.inference.embedding.RulePromptEmbeddingSe
 import io.konifer.infrastructure.rules.inference.embedding.Siglip2ContentEmbeddingService
 import io.konifer.infrastructure.rules.inference.embedding.Siglip2RulePromptEmbeddingService
 import io.konifer.infrastructure.rules.openai.DecisionsApiRuleEvaluator
+import io.konifer.infrastructure.rules.openai.decisionsClientBuilder
 import io.konifer.infrastructure.work.synchronousChannel
 import io.ktor.server.config.ApplicationConfigurationException
 import io.ktor.util.logging.KtorSimpleLogger
@@ -140,9 +140,9 @@ private fun localRulesModule(
 private fun openAiRulesModule(openAiApiKey: String): Module =
     module {
         single<OpenAIClientAsync> {
-            OpenAIOkHttpClientAsync.builder().apiKey(openAiApiKey).build()
+            decisionsClientBuilder(openAiApiKey).build()
         } withOptions {
             onClose { client -> client?.close() }
         }
-        single<DecisionsApiRuleEvaluator>()
+        single<DecisionsApiRuleEvaluator> { DecisionsApiRuleEvaluator(get()) }
     }

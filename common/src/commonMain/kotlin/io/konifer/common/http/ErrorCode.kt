@@ -17,6 +17,10 @@ enum class ErrorCode {
     NOT_FOUND,
     UNSUPPORTED_MEDIA_TYPE,
     INTERNAL_ERROR,
+    RULE_EVALUATION_REFUSED,
+    RULE_EVALUATION_INVALID_RESPONSE,
+    RULE_EVALUATION_UNAVAILABLE,
+    RULE_EVALUATION_TIMEOUT,
 
     /** Client fallback for responses with missing or unrecognized codes. The server does not emit this value. */
     UNKNOWN,
