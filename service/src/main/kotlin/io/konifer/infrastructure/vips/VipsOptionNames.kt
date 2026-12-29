@@ -6,6 +6,7 @@ object VipsOptionNames {
     const val OPTION_SIZE = "size"
     const val OPTION_INTERESTING = "interesting"
     const val OPTION_QUALITY = "Q"
+    const val OPTION_KEEP = "keep"
     const val OPTION_EXTEND = "extend"
     const val OPTION_BACKGROUND = "background"
     const val OPTION_BANDS = "bands"

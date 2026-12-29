@@ -2,20 +2,30 @@ package io.konifer.infrastructure.vips.processor
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import app.photofox.vipsffm.VImage
 import io.konifer.common.image.ImageFormat
 import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleModel
 import io.konifer.infrastructure.rules.evaluate.ModelTransformationFactory
+import io.konifer.matchers.haveNoEmbeddedMetadata
+import io.konifer.matchers.shouldBeFormat
+import io.konifer.matchers.shouldHaveNoEmbeddedMetadata
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNot
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.awt.image.BufferedImage
 import java.lang.foreign.Arena
 import java.nio.ByteOrder
 import java.nio.file.Path
 import javax.imageio.ImageIO
+import kotlin.io.path.readBytes
+import kotlin.io.path.writeBytes
 
 class VipsModelProcessorTest {
     private companion object {
@@ -29,6 +39,46 @@ class VipsModelProcessorTest {
     lateinit var temporaryDirectory: Path
 
     private val processor = VipsModelProcessor()
+
+    @ParameterizedTest
+    @EnumSource(ImageFormat::class, names = ["JPEG", "WEBP", "PNG"])
+    fun `OpenAI model images omit embedded metadata and preserve the original file`(format: ImageFormat) {
+        val fixture = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
+        val source = temporaryDirectory.resolve("source${format.extension}")
+        val original =
+            Arena.ofConfined().use { arena ->
+                val image = VImage.newFromBytes(arena, fixture)
+                image.fields shouldContainAll listOf("exif-data", "jpeg-thumbnail-data", "xmp-data", "iptc-data", "icc-profile-data")
+                when (format) {
+                    ImageFormat.JPEG -> fixture
+                    ImageFormat.WEBP -> image.webpsaveBuffer().bytes
+                    ImageFormat.PNG -> image.pngsaveBuffer().bytes
+                    else -> error("Unexpected format $format")
+                }
+            }
+        original shouldNot haveNoEmbeddedMetadata()
+        source.writeBytes(original)
+        val input =
+            Arena.ofConfined().use { arena ->
+                VImage.newFromBytes(arena, original).fields shouldContainAll listOf("exif-data", "xmp-data", "icc-profile-data")
+                processor.process(
+                    arena = arena,
+                    sourceFile = source,
+                    sourceFormat = format,
+                    modelTransformation = ModelTransformationFactory.create(RuleModel.OpenAi("test-model"), format),
+                )
+            }
+        check(input is ModelTransformedInput.Encoded)
+        input.format shouldBe format
+        input.bytes shouldBeFormat format
+        input.bytes.shouldHaveNoEmbeddedMetadata()
+        Arena.ofConfined().use { arena ->
+            val decoded = VImage.newFromBytes(arena, input.bytes)
+            decoded.width shouldBe 800
+            decoded.height shouldBe 602
+        }
+        source.readBytes().contentEquals(original) shouldBe true
+    }
 
     @Test
     fun `ONNX receives normalized samples without consuming the reusable buffer`() {

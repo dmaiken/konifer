@@ -3,8 +3,10 @@ package io.konifer.infrastructure.rules.evaluate
 import io.konifer.common.image.Fit
 import io.konifer.common.image.Gravity
 import io.konifer.common.image.ImageFormat
+import io.konifer.common.image.MetadataType
 import io.konifer.domain.image.ColorSpace
 import io.konifer.domain.rules.RuleModel
+import io.konifer.domain.transformation.MetadataTransformation
 import io.konifer.domain.transformation.Transformation
 import io.konifer.domain.transformation.toDimension
 import io.konifer.infrastructure.variant.ModelFormat
@@ -12,6 +14,7 @@ import io.konifer.infrastructure.variant.ModelTransformation
 
 object ModelTransformationFactory {
     private val MAX_OPENAI_EDGE = 1536.toDimension()
+    private val STRIP_ALL_NON_ICCS_METADATA = MetadataTransformation(strip = setOf(MetadataType.EXIF, MetadataType.XMP, MetadataType.IPTC))
 
     private val siglip2ModelTransformation =
         ModelTransformation(
@@ -53,6 +56,7 @@ object ModelTransformationFactory {
                 format = destinationFormat,
                 colorSpace = ColorSpace.SRGB,
                 isAutoRotate = true,
+                metadata = STRIP_ALL_NON_ICCS_METADATA,
             )
 
         return ModelTransformation(

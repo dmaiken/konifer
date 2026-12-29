@@ -15,6 +15,7 @@ import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.konifer.matchers.shouldBeSuccessful
 import io.konifer.matchers.shouldHaveHttpError
+import io.konifer.matchers.shouldHaveNoEmbeddedMetadata
 import io.konifer.testInMemory
 import io.konifer.testInMemoryHandle
 import io.kotest.assertions.throwables.shouldThrow
@@ -39,6 +40,7 @@ import org.koin.dsl.module
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.encoding.Base64
 
 class OpenAiUploadRulesTest : BaseFunctionalTest() {
     @ParameterizedTest
@@ -143,11 +145,11 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                         },
                     ),
             ) {
-                val (image, attributes) = ImageFactory.testImage(format = ImageFormat.JPEG)
+                val image = javaClass.getResourceAsStream("/images/metadata/exif-xmp-iptc.jpg")!!.use { it.readBytes() }
                 val client = konifer()
                 client
                     .evaluateRules(
-                        format = attributes.format,
+                        format = ImageFormat.JPEG,
                         bytes = image,
                         request =
                             EvaluateRuleDefinitionsRequest(
@@ -158,7 +160,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
                 val accepted =
                     client
-                        .storeAsset("allowed/tree", attributes.format, StoreAssetRequest(), image)
+                        .storeAsset("allowed/tree", ImageFormat.JPEG, StoreAssetRequest(), image)
                         .shouldBeSuccessful()
                         .body
                 accepted.labels shouldBe mapOf("kind" to "tree")
@@ -168,7 +170,7 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
                 val rejected =
                     client
-                        .storeAsset("blocked/tree", attributes.format, StoreAssetRequest(), image)
+                        .storeAsset("blocked/tree", ImageFormat.JPEG, StoreAssetRequest(), image)
                         .shouldHaveHttpError(400)
                 rejected.code shouldBe ErrorCode.ASSET_REJECTED
                 rejected.message shouldBe "Tree uploads are blocked"
@@ -195,7 +197,9 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                     .jsonArray
                     .single()
                     .jsonObject
-            image.getValue("image_url").jsonPrimitive.content shouldStartWith "data:image/jpeg;base64,/9j/"
+            val imageUrl = image.getValue("image_url").jsonPrimitive.content
+            imageUrl shouldStartWith "data:image/jpeg;base64,/9j/"
+            Base64.decode(imageUrl.substringAfter(',')).shouldHaveNoEmbeddedMetadata()
         }
     }
 

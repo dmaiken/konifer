@@ -2,15 +2,17 @@ package io.konifer.infrastructure.vips.processor
 
 import app.photofox.vipsffm.VImage
 import app.photofox.vipsffm.Vips
+import app.photofox.vipsffm.VipsOption
 import app.photofox.vipsffm.enums.VipsBandFormat
 import io.konifer.common.image.ImageFormat
 import io.konifer.infrastructure.variant.ModelFormat
 import io.konifer.infrastructure.variant.ModelTransformation
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_BANDS
+import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_KEEP
 import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
 import io.konifer.infrastructure.vips.encode.constructEncoderOptions
 import io.konifer.infrastructure.vips.format
-import io.konifer.infrastructure.vips.pipeline.VipsPipelines.tensorProcessingPipeline
+import io.konifer.infrastructure.vips.pipeline.VipsPipelines.modelProcessingPipeline
 import java.lang.foreign.Arena
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -27,6 +29,7 @@ class VipsModelProcessor {
         const val RGB_BANDS = 3
         const val BYTE_MASK = 0xff
         const val SIGLIP2_SCALE = 127.5f
+        const val VIPS_FOREIGN_KEEP_NONE = 0
     }
 
     fun process(
@@ -45,11 +48,13 @@ class VipsModelProcessor {
                 sourceFormat = sourceFormat,
                 sourceFile = sourceFile,
             )
-        val result = tensorProcessingPipeline.run(arena, source, transformation)
+        val result = modelProcessingPipeline.run(arena, source, transformation)
 
         return when (val modelFormat = modelTransformation.modelFormat) {
             is ModelFormat.Encoded -> {
-                val options = constructEncoderOptions(modelFormat.format, transformation.quality.value)
+                val options =
+                    constructEncoderOptions(modelFormat.format, transformation.quality.value) +
+                        VipsOption.Int(OPTION_KEEP, VIPS_FOREIGN_KEEP_NONE)
                 val encoded =
                     when (modelFormat.format) {
                         ImageFormat.JPEG -> result.processed.jpegsaveBuffer(*options)
