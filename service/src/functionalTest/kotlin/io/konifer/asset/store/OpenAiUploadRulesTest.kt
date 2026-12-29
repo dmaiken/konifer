@@ -6,12 +6,15 @@ import com.sun.net.httpserver.HttpServer
 import io.konifer.BaseFunctionalTest
 import io.konifer.ImageFactory
 import io.konifer.KoniferTestScope
+import io.konifer.common.http.AssetSourceRequest
 import io.konifer.common.http.ErrorCode
 import io.konifer.common.http.EvaluateRuleDefinitionsRequest
+import io.konifer.common.http.HttpSource
 import io.konifer.common.http.RuleDefinitionRequest
 import io.konifer.common.http.RuleProvider
 import io.konifer.common.http.StoreAssetRequest
 import io.konifer.common.image.ImageFormat
+import io.konifer.infrastructure.asset.ExternalSourceResolver
 import io.konifer.infrastructure.rules.inference.Siglip2ModelFiles
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
 import io.konifer.infrastructure.vips.processor.VipsModelProcessor
@@ -169,6 +172,51 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
         verify(exactly = 0) { modelProcessor.process(any(), any(), any(), any()) }
     }
 
+    @Test
+    @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
+    fun `invalid rule requests fail before resolving sources or processing images`() {
+        val processor = spyk(VipsModelProcessor())
+        val local = RuleDefinitionRequest("tree", listOf("tree"), 0.5)
+        val remote = local.copy(provider = RuleProvider.OPEN_AI, model = "test-model")
+        val invalidRules =
+            listOf(
+                listOf(remote.copy(model = null)) to "OpenAI model must be specified for rule 'tree'",
+                listOf(remote.copy(model = " ")) to "OpenAI model must be specified for rule 'tree'",
+                listOf(remote.copy(prompts = listOf("a", "b"))) to "OpenAI rule 'tree' requires exactly one prompt",
+                listOf(local.copy(model = "unknown")) to "Unsupported local model 'unknown' for rule 'tree'",
+                listOf(local, remote.copy(name = "TREE")) to "Duplicate rule name 'tree'",
+            )
+        mockkObject(ExternalSourceResolver) {
+            testInMemory(
+                configuration = "api.rule-evaluation.enabled = true",
+                modules =
+                    listOf(
+                        module {
+                            single<VipsModelProcessor> { processor }
+                            single<OpenAIClientAsync> { error("Invalid rules must not initialize the OpenAI client") }
+                        },
+                    ),
+            ) {
+                val (image, attributes) = ImageFactory.testImage()
+                val client = konifer()
+                for ((definitions, message) in invalidRules) {
+                    val request = EvaluateRuleDefinitionsRequest(definitions = definitions)
+                    val external = request.copy(source = AssetSourceRequest(http = HttpSource("http://127.0.0.1/image.jpg")))
+                    for (result in listOf(
+                        client.evaluateRules(format = attributes.format, bytes = image, request = request),
+                        client.evaluateRules(external),
+                    )) {
+                        val error = result.shouldHaveHttpError(400)
+                        error.code shouldBe ErrorCode.INVALID_REQUEST
+                        error.message shouldBe message
+                    }
+                }
+            }
+            verify(exactly = 0) { ExternalSourceResolver.resolve(any()) }
+        }
+        verify(exactly = 0) { processor.process(any(), any(), any(), any()) }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     @SetEnvironmentVariable(key = "OPENAI_API_KEY", value = "test-key")
@@ -190,7 +238,12 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
             exchange.use {
                 val request = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
                 requests.add(request)
-                val response = """{"answers":[{"name":"remote-tree","type":"predicate","probability":0.9}]}""".encodeToByteArray()
+                val answers =
+                    request.getValue("questions").jsonArray.reversed().joinToString { question ->
+                        val name = question.jsonObject.getValue("name")
+                        """{"name":$name,"type":"predicate","probability":0.9}"""
+                    }
+                val response = """{"answers":[$answers]}""".encodeToByteArray()
                 exchange.responseHeaders.set("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, response.size.toLong())
                 exchange.responseBody.write(response)
@@ -248,6 +301,13 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
 
         verify(exactly = 1) { imageProcessor.preprocess(any(), any(), any(), any(), any()) }
         requests.size shouldBe (if (enableApi) 3 else 2)
+        if (enableApi) {
+            requests.first().getValue("questions").jsonArray.map {
+                it.jsonObject
+                    .getValue("instructions")
+                    .jsonPrimitive.content
+            } shouldBe listOf("Apple", "apple")
+        }
         requests.forEach { request ->
             request.getValue("model").jsonPrimitive.content shouldBe "test-decisions-model"
             val input =
@@ -289,11 +349,15 @@ class OpenAiUploadRulesTest : BaseFunctionalTest() {
                 error.message shouldBe "Local rule evaluation is not configured"
             }
             clientCreations.get() shouldBe 0
-            evaluate(listOf(remote))
-                .shouldBeSuccessful()
-                .body.results
-                .single()
-                .matched shouldBe true
+            val rules =
+                listOf(
+                    remote.copy(name = "company", prompts = listOf("Apple")),
+                    remote.copy(name = "fruit", prompts = listOf("apple")),
+                )
+            val results = evaluate(rules).shouldBeSuccessful().body.results
+            results.map { it.name } shouldBe listOf("company", "fruit")
+            results.map { it.promptScores.single().prompt } shouldBe listOf("Apple", "apple")
+            results.all { it.matched } shouldBe true
         } else {
             evaluate(listOf(local)).shouldHaveHttpError(404)
             clientCreations.get() shouldBe 0

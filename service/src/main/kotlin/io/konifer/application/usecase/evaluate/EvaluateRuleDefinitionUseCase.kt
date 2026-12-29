@@ -10,9 +10,10 @@ import io.konifer.domain.image.fromMimeType
 import io.konifer.domain.ports.AssetContainerFactory
 import io.konifer.domain.ports.MimeTypeDetector
 import io.konifer.domain.ports.RuleEvaluationProcessor
+import io.konifer.domain.rules.RuleDefinitions
 import io.konifer.domain.rules.RuleEvaluationResult
-import io.konifer.domain.rules.toRuleDefinitions
 import io.konifer.infrastructure.asset.ExternalSourceResolver
+import io.konifer.infrastructure.rules.toRuleDefinitions
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.CompletableDeferred
 
@@ -28,26 +29,26 @@ class EvaluateRuleDefinitionUseCase(
         multiPartContainer: AssetDataContainer,
     ): EvaluateRuleDefinitionsResponse =
         handle(
-            request = deferredRequest.await(),
+            rules = deferredRequest.await().toRuleDefinitions(),
             assetDataContainer = multiPartContainer,
         )
 
     suspend fun handleFromExternalSource(request: EvaluateRuleDefinitionsRequest): EvaluateRuleDefinitionsResponse {
+        val rules = request.toRuleDefinitions()
         val externalSource = ExternalSourceResolver.resolve(request.source)
 
         return handle(
-            request = request,
+            rules = rules,
             assetDataContainer = assetStreamContainerFactory.fromSource(externalSource),
         )
     }
 
     private suspend fun handle(
         assetDataContainer: AssetDataContainer,
-        request: EvaluateRuleDefinitionsRequest,
+        rules: RuleDefinitions,
     ): EvaluateRuleDefinitionsResponse {
         assetDataContainer.use { container ->
-            val ruleDefinitions = request.toRuleDefinitions().definitions.associateBy { it.name }
-            logger.info("Evaluating rule definitions for rule definitions: ${ruleDefinitions.keys}")
+            logger.info("Evaluating rules: ${rules.definitions.map { it.name.value }}")
 
             // Ensure content is a supported content type
             val contentType = mimeTypeDetector.detect(assetDataContainer.peek(1024))
@@ -58,13 +59,14 @@ class EvaluateRuleDefinitionUseCase(
                 ruleEvaluationProcessor
                     .evaluate(
                         sourceFormat = sourceFormat,
-                        ruleDefinitions = ruleDefinitions.values.toList(),
+                        ruleDefinitions = rules.definitions,
                         source = container.getTemporaryFile(),
                     ).await()
 
-            return result.results
-                .map { it.toEvaluatedResponse() }
-                .let { EvaluateRuleDefinitionsResponse(results = it) }
+            val resultsByName = result.results.associateBy { it.ruleDefinition.name }
+            return EvaluateRuleDefinitionsResponse(
+                results = rules.definitions.map { resultsByName.getValue(it.name).toEvaluatedResponse() },
+            )
         }
     }
 

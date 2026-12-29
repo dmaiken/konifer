@@ -3,12 +3,13 @@ package io.konifer.domain.rules
 import io.konifer.domain.rules.InvalidRuleDefinitionException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 
 class RulePromptTest {
     @Test
-    fun `constructor trims and lowercases prompt`() {
-        RulePrompt("  A Joshua Tree  ").prompt shouldBe "a joshua tree"
+    fun `constructor trims prompt and preserves capitalization`() {
+        RulePrompt("  A Joshua Tree  ").prompt shouldBe "A Joshua Tree"
     }
 
     @Test
@@ -19,8 +20,9 @@ class RulePromptTest {
     }
 
     @Test
-    fun `prompts with the same normalized value are equal`() {
-        RulePrompt("DOG") shouldBe RulePrompt(" dog ")
+    fun `prompt equality ignores surrounding whitespace but preserves case`() {
+        RulePrompt("DOG") shouldBe RulePrompt(" DOG ")
+        RulePrompt("DOG") shouldNotBe RulePrompt("dog")
     }
 
     @Test

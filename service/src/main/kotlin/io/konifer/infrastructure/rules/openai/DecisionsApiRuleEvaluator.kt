@@ -98,7 +98,7 @@ class DecisionsApiRuleEvaluator(
                     DecisionCreateParams.Question.Predicate
                         .builder()
                         .name(name.value)
-                        .instructions(prompts.single().prompt) // TODO enforce this earlier
+                        .instructions(prompts.single().prompt)
                         .build(),
                 )
         }

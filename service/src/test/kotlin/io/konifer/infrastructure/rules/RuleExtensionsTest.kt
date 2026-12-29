@@ -31,9 +31,30 @@ class RuleExtensionsTest {
                 """.trimIndent(),
             )
 
-        shouldThrow<IllegalArgumentException> {
+        shouldThrow<InvalidRuleDefinitionException> {
             config.getRuleDefinitions()
         }.message shouldBe "OpenAI model must be specified for rule 'tree'"
+    }
+
+    @Test
+    fun `configured OpenAI prompts preserve capitalization`() {
+        val config =
+            ConfigFactory.parseString(
+                """rule-definitions.fruit { provider = openai, model = test, prompts = ["  Apple  "], threshold = 0.5 }""",
+            )
+        config.getRuleDefinitions().single().prompts shouldBe listOf(RulePrompt("Apple"))
+    }
+
+    @Test
+    fun `invalid models and multiple OpenAI prompts fail during configuration parsing`() {
+        for (properties in listOf(
+            """provider = openai, model = " ", prompts = ["a"]""",
+            """provider = openai, model = test, prompts = ["a", "b"]""",
+            """provider = local, model = unknown, prompts = ["a"]""",
+        )) {
+            val config = ConfigFactory.parseString("rule-definitions.tree { $properties, threshold = 0.5 }")
+            shouldThrow<InvalidRuleDefinitionException> { config.getRuleDefinitions() }
+        }
     }
 
     @Test
@@ -89,7 +110,7 @@ class RuleExtensionsTest {
             threshold shouldBe RuleDefinitionThreshold(0.7)
         }
         with(ruleDefinitionsByName.getValue(RuleName("kermit-the-frog"))) {
-            prompts shouldContainExactly listOf(RulePrompt("Kermit the frog"))
+            prompts shouldContainExactly listOf(RulePrompt("kermit the frog"))
             threshold shouldBe RuleDefinitionThreshold(0.8)
         }
     }
