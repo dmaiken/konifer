@@ -13,15 +13,15 @@ source "$SCRIPT_DIR/native-versions.env"
 readonly DEPENDENCY_NAME="dav1d"
 readonly DEPENDENCY_VERSION="$DAV1D_VERSION"
 readonly INSTALL_PREFIX="${NATIVE_INSTALL_PREFIX:-/opt/konifer-native}"
-readonly SOURCE_URL="https://code.videolan.org/videolan/dav1d/-/archive/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.gz"
+readonly SOURCE_URL="https://download.videolan.org/videolan/dav1d/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.xz"
 readonly SOURCE_SHA256="$DAV1D_SHA256"
 
-native_require_commands curl install meson mktemp ninja nproc sha256sum tar
+native_require_commands curl install meson mktemp ninja nproc sha256sum tar xz
 native_validate_installer_contract
 native_create_work_dir "$DEPENDENCY_NAME"
 
 readonly WORK_DIR="$NATIVE_BUILD_WORK_DIR"
-readonly ARCHIVE="$WORK_DIR/dav1d.tar.gz"
+readonly ARCHIVE="$WORK_DIR/dav1d.tar.xz"
 readonly SOURCE_DIR="$WORK_DIR/source"
 readonly BUILD_DIR="$WORK_DIR/build"
 
@@ -33,7 +33,7 @@ native_download_source \
 native_verify_sha256 "$DEPENDENCY_NAME" "$ARCHIVE" "$SOURCE_SHA256"
 
 mkdir -p "$SOURCE_DIR"
-tar --extract --gzip --file "$ARCHIVE" --directory "$SOURCE_DIR" --strip-components=1
+tar --extract --xz --file "$ARCHIVE" --directory "$SOURCE_DIR" --strip-components=1
 
 native_log "Configuring $DEPENDENCY_NAME $DEPENDENCY_VERSION"
 meson setup "$BUILD_DIR" "$SOURCE_DIR" \

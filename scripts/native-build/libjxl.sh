@@ -81,12 +81,12 @@ install -D -m 0644 \
   "$SCRIPT_DIR/native-versions.env" \
   "$INSTALL_PREFIX/share/konifer-native/native-versions.env"
 
-readonly INSTALLED_LIBRARY="$INSTALL_PREFIX/lib/libjxl.so.0.12"
-readonly INSTALLED_THREADS_LIBRARY="$INSTALL_PREFIX/lib/libjxl_threads.so.0.12"
+readonly INSTALLED_LIBRARY="$INSTALL_PREFIX/lib/libjxl.so.0.13"
+readonly INSTALLED_THREADS_LIBRARY="$INSTALL_PREFIX/lib/libjxl_threads.so.0.13"
 [[ -e "$INSTALLED_LIBRARY" ]] || \
-  native_die "Expected libjxl v0.12 ABI was not installed under $INSTALL_PREFIX/lib"
+  native_die "Expected libjxl v0.13 ABI was not installed under $INSTALL_PREFIX/lib"
 [[ -e "$INSTALLED_THREADS_LIBRARY" ]] || \
-  native_die "Expected libjxl_threads v0.12 ABI was not installed under $INSTALL_PREFIX/lib"
+  native_die "Expected libjxl_threads v0.13 ABI was not installed under $INSTALL_PREFIX/lib"
 
 LD_LIBRARY_PATH="$INSTALL_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   ldd "$INSTALLED_LIBRARY" | grep -F "$HIGHWAY_LIBRARY" >/dev/null || \

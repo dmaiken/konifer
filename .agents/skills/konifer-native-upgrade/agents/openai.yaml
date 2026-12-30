@@ -1,0 +1,4 @@
+interface:
+  display_name: "Konifer Native Dependency Upgrade"
+  short_description: "Review, upgrade, and verify Konifer native libraries"
+  default_prompt: "Use $konifer-native-upgrade to review Konifer’s native dependencies and recommend upgrades."
