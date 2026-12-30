@@ -113,7 +113,7 @@ add_component \
   dav1d \
   "$DAV1D_VERSION" \
   "$DAV1D_REF" \
-  "https://code.videolan.org/videolan/dav1d/-/archive/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.gz" \
+  "https://download.videolan.org/videolan/dav1d/${DAV1D_VERSION}/dav1d-${DAV1D_VERSION}.tar.xz" \
   "$DAV1D_SHA256"
 add_component \
   libjpeg-turbo \
@@ -161,7 +161,7 @@ add_component \
   svt-av1 \
   "$SVT_AV1_VERSION" \
   "$SVT_AV1_REF" \
-  "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v${SVT_AV1_VERSION}/SVT-AV1-v${SVT_AV1_VERSION}.tar.gz" \
+  "https://github.com/AOMediaCodec/SVT-AV1/archive/refs/tags/v${SVT_AV1_VERSION}.tar.gz" \
   "$SVT_AV1_SHA256"
 add_component \
   libvips \

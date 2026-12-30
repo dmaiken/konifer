@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/native-versions.env"
 readonly DEPENDENCY_NAME="svt-av1"
 readonly DEPENDENCY_VERSION="$SVT_AV1_VERSION"
 readonly INSTALL_PREFIX="${NATIVE_INSTALL_PREFIX:-/opt/konifer-native}"
-readonly SOURCE_URL="https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v${SVT_AV1_VERSION}/SVT-AV1-v${SVT_AV1_VERSION}.tar.gz"
+readonly SOURCE_URL="https://github.com/AOMediaCodec/SVT-AV1/archive/refs/tags/v${SVT_AV1_VERSION}.tar.gz"
 readonly SOURCE_SHA256="$SVT_AV1_SHA256"
 
 native_require_commands cmake curl install mktemp ninja nproc sha256sum tar
