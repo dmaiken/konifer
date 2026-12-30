@@ -7,8 +7,6 @@ if (( $# < 2 || $# > 3 )); then
   exit 2
 fi
 
-REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly REPO_ROOT
 readonly IMAGE_SOURCE="$1"
 readonly OUTPUT_PATH="$2"
 readonly EXPECTED_ARCHITECTURE="${3-}"
@@ -24,8 +22,7 @@ if (( $# == 3 )); then
   esac
 fi
 
-# shellcheck source=native-build/native-versions.env
-source "$REPO_ROOT/scripts/native-build/native-versions.env"
+readonly NATIVE_MANIFEST=/opt/konifer-native/share/konifer-native/native-versions.env
 
 command -v jq >/dev/null 2>&1 || {
   echo "jq is required to validate the generated SBOM." >&2
@@ -54,8 +51,9 @@ trap 'rm -rf -- "$work_dir"' EXIT
 readonly SYFT_JSON="$work_dir/image.syft.json"
 readonly SPDX_JSON="$work_dir/image.spdx.json"
 
-"$SYFT_COMMAND" scan "$IMAGE_SOURCE" \
-  --select-catalogers +sbom-cataloger \
+SYFT_FILE_CONTENT_GLOBS="$NATIVE_MANIFEST" \
+  "$SYFT_COMMAND" scan "$IMAGE_SOURCE" \
+  --select-catalogers +sbom-cataloger,+file-content-cataloger \
   --output "syft-json=$SYFT_JSON" \
   --output "spdx-json@2.3=$SPDX_JSON"
 
@@ -73,34 +71,31 @@ if [[ -n "$EXPECTED_ARCHITECTURE" ]]; then
   fi
 fi
 
+# The application may still pin an earlier base while the next base is under development.
+# Read the scanned image's version file as data, independently of its CycloneDX inventory.
 EXPECTED_NATIVE_COMPONENTS="$(
-  jq --compact-output --null-input \
-    --arg cgif "$CGIF_VERSION" \
-    --arg dav1d "$DAV1D_VERSION" \
-    --arg highway "$LIBHWY_VERSION" \
-    --arg kvazaar "$KVAZAAR_VERSION" \
-    --arg libheif "$LIBHEIF_VERSION" \
-    --arg libjpeg_turbo "$LIBJPEG_TURBO_VERSION" \
-    --arg libjxl "$LIBJXL_VERSION" \
-    --arg libpng "$LIBPNG_VERSION" \
-    --arg libvips "$VIPS_VERSION" \
-    --arg libwebp "$LIBWEBP_VERSION" \
-    --arg svt_av1 "$SVT_AV1_VERSION" \
-    --arg zlib_ng "$ZLIB_NG_VERSION" \
-    '{
-      cgif: $cgif,
-      dav1d: $dav1d,
-      highway: $highway,
-      kvazaar: $kvazaar,
-      libheif: $libheif,
-      "libjpeg-turbo": $libjpeg_turbo,
-      libjxl: $libjxl,
-      libpng: $libpng,
-      libvips: $libvips,
-      libwebp: $libwebp,
-      "svt-av1": $svt_av1,
-      "zlib-ng": $zlib_ng
-    }'
+  jq --compact-output --exit-status --arg manifest "$NATIVE_MANIFEST" '
+    [.files[]? | select(.location.path == $manifest) | .contents]
+    | if length != 1 then error("Expected one native version manifest at " + $manifest) end
+    | .[0] | @base64d | split("\n")
+    | map(capture("^(?<key>[A-Z0-9_]+)_VERSION=(?<value>[^[:space:]]+)$"))
+    | from_entries
+    | {
+        cgif: .CGIF,
+        dav1d: .DAV1D,
+        highway: .LIBHWY,
+        kvazaar: .KVAZAAR,
+        libheif: .LIBHEIF,
+        "libjpeg-turbo": .LIBJPEG_TURBO,
+        libjxl: .LIBJXL,
+        libpng: .LIBPNG,
+        libvips: .VIPS,
+        libwebp: .LIBWEBP,
+        "svt-av1": .SVT_AV1,
+        "zlib-ng": .ZLIB_NG
+      }
+    | if any(.[]; . == null) then error("Incomplete native version manifest at " + $manifest) end
+  ' "$SYFT_JSON"
 )"
 readonly EXPECTED_NATIVE_COMPONENTS
 

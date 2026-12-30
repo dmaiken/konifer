@@ -162,6 +162,8 @@ jobs:
             ci="$REGISTRY/$BASE_CI_IMAGE_NAME@$CI_DIGEST"
           fi
           docker run --rm --platform "$PLATFORM" "$runtime" /usr/local/bin/verify-native-runtime
+          docker run --rm --platform "$PLATFORM" "$runtime" cat /opt/konifer-native/share/konifer-native/native-versions.env \
+            | diff -u scripts/native-build/native-versions.env -
           docker run --rm --platform "$PLATFORM" "$ci" bash -ec 'java -version && docker --version'
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             printf '%s\n%s\n' "$RUNTIME_DIGEST" "$CI_DIGEST" > "$ARCH.digests"
