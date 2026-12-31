@@ -33,6 +33,6 @@
     "ajv-formats": "3.0.1",
     "eslint": "10.17.0",
     "globals": "17.15.1",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
