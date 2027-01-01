@@ -11,7 +11,6 @@ import io.konifer.common.image.Fit
 import io.konifer.common.image.Flip
 import io.konifer.common.image.Gravity
 import io.konifer.common.image.Rotate
-import io.konifer.infrastructure.datastore.postgres.createR2dbcDslContext
 import io.konifer.infrastructure.datastore.postgres.postgresJson
 import io.konifer.infrastructure.http.APP_CACHE_STATUS
 import io.konifer.matchers.shouldBeSuccessful
@@ -33,8 +32,7 @@ import java.time.OffsetDateTime
 class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest() {
     @Test
     fun `future attributes and LQIPs preserve original processing and derived delivery`() =
-        testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+        testPostgres(postgres) { dsl ->
             val assets = konifer().assets("future-metadata")
             val image = testImage()
             val stored =
@@ -142,8 +140,7 @@ class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest()
 
     @Test
     fun `historical transformations with omitted fields remain visible and produce cache hits`() =
-        testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+        testPostgres(postgres) { dsl ->
             val assets = konifer().assets("legacy-transformations")
             val image = testImage()
             assets
@@ -232,8 +229,7 @@ class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest()
 
     @Test
     fun `unsupported transformations are hidden and regenerated without changing the original or future variant`() =
-        testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+        testPostgres(postgres) { dsl ->
             val koniferClient = konifer()
             val assets = koniferClient.assets("compatibility")
             val image = testImage()

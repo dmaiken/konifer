@@ -1,7 +1,9 @@
 package io.konifer.infrastructure.datastore.postgres
 
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.log
+import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions.builder
@@ -19,7 +21,9 @@ fun Application.postgres(properties: PostgresProperties): ConnectionFactory {
         "(R2DBC) Connecting to postgres on ${properties.host}:${properties.port} using database: ${properties.database} " +
             "and user: ${properties.user}",
     )
-    return connectToPostgres(properties)
+    val pool = connectToPostgres(properties) as ConnectionPool
+    monitor.subscribe(ApplicationStopped) { pool.dispose() }
+    return pool
 }
 
 fun connectToPostgres(properties: PostgresProperties): ConnectionFactory {

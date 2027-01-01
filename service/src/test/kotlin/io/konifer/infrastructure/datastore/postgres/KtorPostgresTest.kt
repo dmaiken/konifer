@@ -1,11 +1,13 @@
 package io.konifer.infrastructure.datastore.postgres
 
 import io.kotest.matchers.shouldBe
+import io.ktor.server.testing.testApplication
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import io.r2dbc.pool.ConnectionPool
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
@@ -18,6 +20,19 @@ import io.r2dbc.spi.ConnectionFactoryOptions.PORT as R2DBC_PORT
 import io.r2dbc.spi.ConnectionFactoryOptions.USER as R2DBC_USER
 
 class KtorPostgresTest {
+    @Test
+    fun `stopping the application disposes its postgres pool`() {
+        lateinit var pool: ConnectionPool
+        testApplication {
+            application {
+                pool = postgres(createPostgresProperties()) as ConnectionPool
+            }
+            startApplication()
+            pool.isDisposed shouldBe false
+        }
+        pool.isDisposed shouldBe true
+    }
+
     @Test
     fun `applies all postgres properties to r2dbc connection factory`() {
         val properties =

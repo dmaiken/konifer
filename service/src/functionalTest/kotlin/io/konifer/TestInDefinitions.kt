@@ -1,12 +1,13 @@
 package io.konifer
 
 import com.typesafe.config.ConfigFactory
-import io.konifer.infrastructure.datastore.postgres.createR2dbcDslContext
+import io.konifer.infrastructure.datastore.postgres.installLtree
 import io.ktor.http.ContentType
 import io.ktor.server.config.HoconApplicationConfig
 import io.ktor.server.config.mergeWith
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.get
+import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.TestApplication
 import io.ktor.server.testing.TestApplicationBuilder
 import io.ktor.server.testing.testApplication
@@ -16,7 +17,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import org.jooq.DSLContext
 import org.koin.core.module.Module
+import org.koin.ktor.ext.getKoin
 import org.testcontainers.postgresql.PostgreSQLContainer
 
 fun testInMemory(
@@ -36,8 +39,7 @@ fun testInMemory(
                 provider = in-memory
             }
             """.trimIndent(),
-        testBody = testBody,
-    )
+    ) { testBody() }
 }
 
 fun testInMemoryHandle(
@@ -62,9 +64,9 @@ fun testPostgres(
     postgres: PostgreSQLContainer,
     configuration: String? = null,
     modules: List<Module> = emptyList(),
-    testBody: suspend KoniferTestScope.() -> Unit,
+    testBody: suspend KoniferTestScope.(DSLContext) -> Unit,
 ) {
-    createR2dbcDslContext(postgres)
+    installLtree(postgres)
     testKoniferApplication(
         configuration = configuration,
         modules = modules,
@@ -85,8 +87,10 @@ fun testPostgres(
                 }
             }
             """.trimIndent(),
-        testBody = testBody,
-    )
+    ) { builder ->
+        builder.startApplication()
+        testBody(builder.application.getKoin().get())
+    }
 }
 
 class KoniferTestHandle internal constructor(
@@ -119,12 +123,12 @@ private fun testKoniferApplication(
     configuration: String? = null,
     modules: List<Module> = emptyList(),
     baseConfiguration: String,
-    testBody: suspend KoniferTestScope.() -> Unit,
+    testBody: suspend KoniferTestScope.(ApplicationTestBuilder) -> Unit,
 ) {
     testApplication {
         configureKoniferApplication(configuration, modules, baseConfiguration)
         coroutineScope {
-            KoniferTestScope(this@testApplication, this).testBody()
+            KoniferTestScope(this@testApplication, this).testBody(this@testApplication)
         }
     }
 }
