@@ -3268,6 +3268,823 @@
         }
       ],
       "passed": true
+    },
+    {
+      "version": 1,
+      "runId": "20270101T011018378Z-4066eb22",
+      "suite": "release",
+      "environment": "aws-c9gd-v1",
+      "subject": "v1.0.0",
+      "startedAt": "2027-01-01T01:12:08Z",
+      "completedAt": "2027-01-01T02:15:38.617Z",
+      "results": [
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 100,
+              "minDuration": "10s",
+              "maxDuration": "1m"
+            },
+            "measurement": {
+              "samples": 1000,
+              "minDuration": "30s",
+              "maxDuration": "2m"
+            }
+          },
+          "workload": "delivery.original.cached",
+          "case": "jpg-medium",
+          "repetitions": 3,
+          "operations": 3000,
+          "requests": 3000,
+          "errors": 0,
+          "checks": {
+            "passed": 9000,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 28.775,
+            "p90": 35.184,
+            "p95": 36.956,
+            "p99": 51.649,
+            "p95Min": 35.6381928,
+            "p95Max": 38.0020266
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "avif-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 134.772,
+            "p90": 154.065,
+            "p95": 162.828,
+            "p99": 190.779,
+            "p95Min": 160.67188860000002,
+            "p95Max": 165.47487635
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "gif-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 123.69,
+            "p90": 135.973,
+            "p95": 142.755,
+            "p99": 182.379,
+            "p95Min": 140.92689584999997,
+            "p95Max": 164.3959534
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "heic-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 173.845,
+            "p90": 186.551,
+            "p95": 199.847,
+            "p99": 228.244,
+            "p95Min": 194.51862439999996,
+            "p95Max": 201.11702464999996
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "jpg-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 117.788,
+            "p90": 132.377,
+            "p95": 147.6,
+            "p99": 179.546,
+            "p95Min": 139.6332345,
+            "p95Max": 148.00686839999995
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "jxl-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 138.766,
+            "p90": 161.696,
+            "p95": 174.922,
+            "p99": 196.322,
+            "p95Min": 156.98763504999997,
+            "p95Max": 191.71281054999997
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "png-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 173.733,
+            "p90": 197.838,
+            "p95": 212.649,
+            "p99": 229.565,
+            "p95Min": 207.9020788,
+            "p95Max": 242.31124359999995
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.decode",
+          "case": "webp-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 120.813,
+            "p90": 134.007,
+            "p95": 144.883,
+            "p99": 173.61,
+            "p95Min": 140.78046404999998,
+            "p95Max": 157.74024724999998
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-avif",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 130.451,
+            "p90": 145.286,
+            "p95": 157.128,
+            "p99": 194.543,
+            "p95Min": 151.17994679999998,
+            "p95Max": 160.1454018
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-gif",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 177.281,
+            "p90": 190.126,
+            "p95": 197.998,
+            "p99": 227.221,
+            "p95Min": 196.91364065,
+            "p95Max": 204.73153084999998
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-heic",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 136.831,
+            "p90": 154.122,
+            "p95": 170.594,
+            "p99": 200.481,
+            "p95Min": 166.62001069999997,
+            "p95Max": 173.70616335
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-jpg",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 92.727,
+            "p90": 107.156,
+            "p95": 122.005,
+            "p99": 154.347,
+            "p95Min": 109.19426949999998,
+            "p95Max": 126.95204089999996
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-jxl",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 139.701,
+            "p90": 154.51,
+            "p95": 170.71,
+            "p99": 202.918,
+            "p95Min": 168.32265015,
+            "p95Max": 181.4313455
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-png",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 110.352,
+            "p90": 127.848,
+            "p95": 137.454,
+            "p99": 169.541,
+            "p95Min": 137.26838124999995,
+            "p95Max": 140.65312855
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "format.encode",
+          "case": "jpg-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 118.781,
+            "p90": 131.864,
+            "p95": 140.828,
+            "p99": 159.253,
+            "p95Min": 131.762288,
+            "p95Max": 149.96108475
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 30,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "upload.eager.accept",
+          "case": "jpg-medium-four-webp-profiles",
+          "repetitions": 3,
+          "operations": 562,
+          "requests": 562,
+          "errors": 1,
+          "checks": {
+            "passed": 1686,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 33.392,
+            "p90": 38.325,
+            "p95": 42.797,
+            "p99": 53.481,
+            "p95Min": 37.81732965,
+            "p95Max": 44.4923289
+          },
+          "passed": false
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 30,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "upload.original",
+          "case": "jpg-medium",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 3000,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 40.736,
+            "p90": 45.696,
+            "p95": 48.94,
+            "p99": 80.01,
+            "p95Min": 47.353143949999996,
+            "p95Max": 49.72843964999997
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "upload.preprocess",
+          "case": "jpg-medium-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 2400,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 195.44,
+            "p90": 200.646,
+            "p95": 203.938,
+            "p99": 238.943,
+            "p95Min": 203.11802235,
+            "p95Max": 207.33729835
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "upload.rules",
+          "case": "jpg-medium-landscape-rule",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 3600,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 184.713,
+            "p90": 194.803,
+            "p95": 201.384,
+            "p99": 238.797,
+            "p95Min": 195.94089575,
+            "p95Max": 212.6197712
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "upload.rules.preprocess",
+          "case": "jpg-medium-landscape-rule-to-webp",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 3600,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 343.372,
+            "p90": 352.705,
+            "p95": 356.531,
+            "p99": 388.564,
+            "p95Min": 355.94441765,
+            "p95Max": 363.63603694999995
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 100,
+              "minDuration": "10s",
+              "maxDuration": "1m"
+            },
+            "measurement": {
+              "samples": 1000,
+              "minDuration": "30s",
+              "maxDuration": "2m"
+            }
+          },
+          "workload": "variant.deliver.cached",
+          "case": "jpg-to-webp-400",
+          "repetitions": 3,
+          "operations": 3000,
+          "requests": 3000,
+          "errors": 0,
+          "checks": {
+            "passed": 9000,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 24.786,
+            "p90": 31.787,
+            "p95": 33.701,
+            "p99": 50.682,
+            "p95Min": 32.78191785,
+            "p95Max": 33.7164743
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "variant.eager.ready",
+          "case": "jpg-medium-four-webp-profiles",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 5425,
+          "errors": 0,
+          "checks": {
+            "passed": 9000,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 306,
+            "p90": 307,
+            "p95": 314.85,
+            "p99": 409,
+            "p95Min": 308.05,
+            "p95Max": 315.09999999999997
+          },
+          "passed": true
+        },
+        {
+          "benchmark": {
+            "methodology": "single-vu-v1",
+            "warmup": {
+              "samples": 20,
+              "minDuration": "10s",
+              "maxDuration": "2m"
+            },
+            "measurement": {
+              "samples": 200,
+              "minDuration": "30s",
+              "maxDuration": "5m"
+            }
+          },
+          "workload": "variant.generate.cold",
+          "case": "jpg-to-webp-400",
+          "repetitions": 3,
+          "operations": 600,
+          "requests": 600,
+          "errors": 0,
+          "checks": {
+            "passed": 1800,
+            "failed": 0
+          },
+          "droppedIterations": 0,
+          "durationMs": {
+            "p50": 117.776,
+            "p90": 129.031,
+            "p95": 137.784,
+            "p99": 167.03,
+            "p95Min": 137.69516309999997,
+            "p95Max": 149.76591769999996
+          },
+          "passed": true
+        }
+      ],
+      "passed": false
     }
   ]
 }
