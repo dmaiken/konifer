@@ -327,6 +327,8 @@ public final class io/konifer/client/assets/fetch/RequestedTransformation {
 	public final fun getHeight ()Ljava/lang/Integer;
 	public final fun getPad ()Ljava/lang/Integer;
 	public final fun getPadColor ()Ljava/lang/String;
+	public final fun getPadToHeight ()Ljava/lang/Integer;
+	public final fun getPadToWidth ()Ljava/lang/Integer;
 	public final fun getPixelChannels ()Ljava/lang/String;
 	public final fun getPixelLayout ()Lio/konifer/common/image/pixel/PixelLayout;
 	public final fun getProfile ()Ljava/lang/String;
@@ -349,6 +351,8 @@ public final class io/konifer/client/assets/fetch/RequestedTransformation$Builde
 	public final fun height (I)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
 	public final fun pad (I)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
 	public final fun padColor (Ljava/lang/String;)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
+	public final fun padToHeight (I)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
+	public final fun padToWidth (I)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
 	public final fun pixelChannels (Ljava/lang/String;)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
 	public final fun pixelLayout (Lio/konifer/common/image/pixel/PixelLayout;)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
 	public final fun profile (Ljava/lang/String;)Lio/konifer/client/assets/fetch/RequestedTransformation$Builder;
@@ -374,6 +378,8 @@ public final class io/konifer/client/assets/fetch/RequestedTransformationDsl {
 	public final fun getHeight ()Ljava/lang/Integer;
 	public final fun getPad ()Ljava/lang/Integer;
 	public final fun getPadColor ()Ljava/lang/String;
+	public final fun getPadToHeight ()Ljava/lang/Integer;
+	public final fun getPadToWidth ()Ljava/lang/Integer;
 	public final fun getPixelChannels ()Ljava/lang/String;
 	public final fun getPixelLayout ()Lio/konifer/common/image/pixel/PixelLayout;
 	public final fun getProfile ()Ljava/lang/String;
@@ -390,6 +396,8 @@ public final class io/konifer/client/assets/fetch/RequestedTransformationDsl {
 	public final fun setHeight (Ljava/lang/Integer;)V
 	public final fun setPad (Ljava/lang/Integer;)V
 	public final fun setPadColor (Ljava/lang/String;)V
+	public final fun setPadToHeight (Ljava/lang/Integer;)V
+	public final fun setPadToWidth (Ljava/lang/Integer;)V
 	public final fun setPixelChannels (Ljava/lang/String;)V
 	public final fun setPixelLayout (Lio/konifer/common/image/pixel/PixelLayout;)V
 	public final fun setProfile (Ljava/lang/String;)V
@@ -990,14 +998,19 @@ public final class io/konifer/common/http/MetadataResponse$Companion {
 
 public final class io/konifer/common/http/PaddingResponse {
 	public static final field Companion Lio/konifer/common/http/PaddingResponse$Companion;
-	public fun <init> (ILjava/util/List;)V
+	public fun <init> (ILjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;)V
+	public synthetic fun <init> (ILjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy (ILjava/util/List;)Lio/konifer/common/http/PaddingResponse;
-	public static synthetic fun copy$default (Lio/konifer/common/http/PaddingResponse;ILjava/util/List;ILjava/lang/Object;)Lio/konifer/common/http/PaddingResponse;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun copy (ILjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;)Lio/konifer/common/http/PaddingResponse;
+	public static synthetic fun copy$default (Lio/konifer/common/http/PaddingResponse;ILjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)Lio/konifer/common/http/PaddingResponse;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAmount ()I
 	public final fun getColor ()Ljava/util/List;
+	public final fun getMinimumHeight ()Ljava/lang/Integer;
+	public final fun getMinimumWidth ()Ljava/lang/Integer;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1364,6 +1377,8 @@ public final class io/konifer/common/image/ManipulationParameters {
 	public static final field INSTANCE Lio/konifer/common/image/ManipulationParameters;
 	public static final field PAD Ljava/lang/String;
 	public static final field PAD_COLOR Ljava/lang/String;
+	public static final field PAD_TO_HEIGHT Ljava/lang/String;
+	public static final field PAD_TO_WIDTH Ljava/lang/String;
 	public static final field PIXEL_CHANNELS Ljava/lang/String;
 	public static final field PIXEL_LAYOUT Ljava/lang/String;
 	public static final field QUALITY Ljava/lang/String;
