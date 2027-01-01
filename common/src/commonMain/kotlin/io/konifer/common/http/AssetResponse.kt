@@ -105,6 +105,8 @@ data class AssetLinkResponse(
 data class PaddingResponse(
     val amount: Int,
     val color: List<Int>,
+    val minimumWidth: Int? = null,
+    val minimumHeight: Int? = null,
 )
 
 @Serializable

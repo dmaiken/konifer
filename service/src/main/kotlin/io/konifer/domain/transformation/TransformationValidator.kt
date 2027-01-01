@@ -2,13 +2,15 @@ package io.konifer.domain.transformation
 
 import io.konifer.common.image.Rotate
 import io.konifer.domain.variant.TransformationLimitProperties
+import io.konifer.domain.variant.attribute.Attributes
 
 object TransformationValidator {
     fun validateNormalizedTransformation(
         limits: TransformationLimitProperties,
         transformation: Transformation,
+        source: Attributes? = null,
     ) {
-        val (outputWidth, outputHeight) = calculateOutputDimensions(transformation)
+        val (outputWidth, outputHeight) = calculateOutputDimensions(transformation, source)
 
         if (outputWidth > limits.maxWidth.value) {
             throw InvalidTransformationException("Width $outputWidth must not exceed ${limits.maxWidth.value}")
@@ -57,12 +59,25 @@ object TransformationValidator {
         val totalPadding = (requested.pad?.value?.toLong() ?: 0) * 2L
 
         return Pair(
-            rotatedWidth?.plus(totalPadding),
-            rotatedHeight?.plus(totalPadding),
+            maxOf(rotatedWidth?.plus(totalPadding) ?: 0L, requested.padToWidth?.value?.toLong() ?: 0L).takeIf { it > 0 },
+            maxOf(rotatedHeight?.plus(totalPadding) ?: 0L, requested.padToHeight?.value?.toLong() ?: 0L).takeIf { it > 0 },
         )
     }
 
-    private fun calculateOutputDimensions(transformation: Transformation): Pair<Long, Long> {
+    private fun calculateOutputDimensions(
+        transformation: Transformation,
+        source: Attributes?,
+    ): Pair<Long, Long> {
+        val padding = transformation.padding
+        if (padding.hasMinimumSize) {
+            val (width, height) =
+                source?.let { TransformationDimensionNormalizer.contentDimensions(it, transformation) }
+                    ?: (transformation.width.value to transformation.height.value)
+            val border = 2L * padding.amount.value
+            return maxOf(width + border, padding.minimumWidth?.value?.toLong() ?: 0L) to
+                maxOf(height + border, padding.minimumHeight?.value?.toLong() ?: 0L)
+        }
+
         val contentWidth = transformation.width.value.toLong()
         val contentHeight = transformation.height.value.toLong()
         val (rotatedWidth, rotatedHeight) =

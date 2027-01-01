@@ -25,6 +25,43 @@ import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
 class PadTest {
+    @Test
+    fun `minimum padding centers an odd transparent border after fixed padding`() {
+        Vips.run { arena ->
+            val source = VImage.newFromBytes(arena, javaClass.getResourceAsStream("/images/apollo-11.jpeg")!!.use { it.readBytes() })
+            val fixed = padTransformation(2, listOf(0, 0, 0, 0), ImageFormat.PNG)
+            val transformation = fixed.copy(padding = fixed.padding.copy(minimumWidth = (source.width + 9).toDimension()))
+            val bordered = Pad.transform(arena, source, transformation).processed
+            val result = PadToMinimumSize.transform(arena, bordered, transformation)
+            result.requiresLqipRegeneration shouldBe true
+            val image = result.processed.copyMemory()
+            image.width shouldBe source.width + 9
+            image.height shouldBe source.height + 4
+            image.getpoint(3, 2).last() shouldBe 0.0
+            image.getpoint(4, 2).last() shouldBe 255.0
+            image.getpoint(image.width - 5, 2).last() shouldBe 0.0
+            PadToMinimumSize.decide(TransformationContext(arena, image, transformation, emptyList())) shouldBe TransformationDecision.Skip
+        }
+    }
+
+    @Test
+    fun `minimum padding centers each animation frame on its own canvas`() {
+        Vips.run { arena ->
+            val bytes = javaClass.getResourceAsStream("/images/kermit/kermit.gif")!!.use { it.readBytes() }
+            val source = VImage.newFromBytes(arena, bytes, VipsOption.Int("n", -1))
+            val fixed = padTransformation(0, listOf(255, 255, 255), ImageFormat.GIF)
+            val transformation = fixed.copy(padding = fixed.padding.copy(minimumHeight = 300.toDimension()))
+            val result = PadToMinimumSize.transform(arena, source, transformation).processed.copyMemory()
+            result.height shouldBe 19 * 300
+            result.getInt("page-height") shouldBe 300
+            result.getInt("loop") shouldBe source.getInt("loop")
+            for (index in 0 until 19) {
+                result.getpoint(0, index * 300).take(3) shouldBe listOf(255.0, 255.0, 255.0)
+                result.getpoint(250, index * 300 + 150) shouldBe source.getpoint(250, index * 280 + 140)
+            }
+        }
+    }
+
     @Nested
     inner class TransformTests {
         @Test

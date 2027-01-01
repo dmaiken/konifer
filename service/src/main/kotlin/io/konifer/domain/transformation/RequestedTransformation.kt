@@ -51,7 +51,13 @@ data class RequestedTransformation(
     val pixelChannels: PixelChannels? = null,
     @SerialName(ManipulationParameters.PIXEL_LAYOUT)
     val pixelLayout: PixelLayout? = null,
+    @SerialName(ManipulationParameters.PAD_TO_WIDTH)
+    val padToWidth: Dimension? = null,
+    @SerialName(ManipulationParameters.PAD_TO_HEIGHT)
+    val padToHeight: Dimension? = null,
 ) {
+    val hasMinimumPadding: Boolean get() = padToWidth != null || padToHeight != null
+
     init {
         validate()
     }

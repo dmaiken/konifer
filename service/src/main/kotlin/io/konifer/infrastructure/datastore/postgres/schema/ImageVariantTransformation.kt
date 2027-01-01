@@ -82,6 +82,8 @@ data class ImageVariantTransformation(
                 PaddingTransformation(
                     amount = this.padding.amount.toPaddingAmount(),
                     color = this.padding.color,
+                    minimumWidth = padding.minimumWidth?.toDimension(),
+                    minimumHeight = padding.minimumHeight?.toDimension(),
                 ),
             metadata =
                 MetadataTransformation(
@@ -102,12 +104,16 @@ data class ImageVariantTransformation(
 data class ImageVariantPadding(
     val amount: Int = 0,
     val color: List<Int> = emptyList(),
+    val minimumWidth: Int? = null,
+    val minimumHeight: Int? = null,
 ) {
     companion object Factory {
         fun fromPaddingTransformation(transformation: PaddingTransformation): ImageVariantPadding =
             ImageVariantPadding(
                 amount = transformation.amount.value,
                 color = transformation.color,
+                minimumWidth = transformation.minimumWidth?.value,
+                minimumHeight = transformation.minimumHeight?.value,
             )
     }
 }

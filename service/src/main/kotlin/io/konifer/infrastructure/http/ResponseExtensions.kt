@@ -116,6 +116,8 @@ fun TransformationResponse.Factory.fromTransformation(transformation: Transforma
             PaddingResponse(
                 amount = transformation.padding.amount.value,
                 color = transformation.padding.color,
+                minimumWidth = transformation.padding.minimumWidth?.value,
+                minimumHeight = transformation.padding.minimumHeight?.value,
             ),
         metadata =
             MetadataResponse(

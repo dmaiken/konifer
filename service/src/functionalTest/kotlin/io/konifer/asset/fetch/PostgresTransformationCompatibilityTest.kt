@@ -113,6 +113,34 @@ class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest()
         }
 
     @Test
+    fun `minimum padding reuses stored originals and equivalent variants`() =
+        testPostgres(postgres) {
+            val image = testImage()
+            val assets = konifer().assets("padded")
+            assets
+                .newAsset()
+                .fromBytes(image.bytes, image.attributes.format)
+                .store()
+                .shouldBeSuccessful()
+            val path = "/assets/padded/-/content"
+            val original = client.get("$path?pad-to-height=1")
+            original.headers[APP_CACHE_STATUS] shouldBe "hit"
+            original.bodyAsBytes().contentEquals(image.bytes) shouldBe true
+
+            val padded = "$path?width=100&pad-to-height=160"
+            val generated = client.get(padded)
+            generated.headers[APP_CACHE_STATUS] shouldBe "miss"
+            val cached = client.get("$padded&pad-to-width=100")
+            cached.headers[APP_CACHE_STATUS] shouldBe "hit"
+            cached.bodyAsBytes().contentEquals(generated.bodyAsBytes()) shouldBe true
+            client.get("$path?width=100&pad-to-height=170").headers[APP_CACHE_STATUS] shouldBe "miss"
+            assets
+                .fetchInfo()
+                .shouldBeSuccessful()
+                .body.variants shouldHaveSize 3
+        }
+
+    @Test
     fun `historical transformations with omitted fields remain visible and produce cache hits`() =
         testPostgres(postgres) {
             val dsl = createR2dbcDslContext(postgres)

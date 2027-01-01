@@ -25,6 +25,8 @@ class RequestedTransformationTest :
             createdByDsl.quality shouldNotBe null shouldBe createdByBuilder.quality
             createdByDsl.pad shouldNotBe null shouldBe createdByBuilder.pad
             createdByDsl.padColor shouldNotBe null shouldBe createdByBuilder.padColor
+            createdByDsl.padToWidth shouldNotBe null shouldBe createdByBuilder.padToWidth
+            createdByDsl.padToHeight shouldNotBe null shouldBe createdByBuilder.padToHeight
             createdByDsl.profile shouldNotBe null shouldBe createdByBuilder.profile
             createdByDsl.strip shouldNotBe null shouldBe createdByBuilder.strip
             createdByDsl.colorSpace shouldNotBe null shouldBe createdByBuilder.colorSpace

@@ -34,11 +34,11 @@ class TransformationNormalizationLimitsTest {
     @Test
     fun `derived dimensions and pixels can equal supplied limits`() =
         runTest {
-            val normalized = normalizer.normalize(RequestedTransformation(width = 100.toDimension()), original, limits)
+            (val width, val height, val format) = normalizer.normalize(RequestedTransformation(width = 100.toDimension()), original, limits)
 
-            normalized.width.value shouldBe 100
-            normalized.height.value shouldBe 200
-            normalized.format shouldBe ImageFormat.PNG
+            width.value shouldBe 100
+            height.value shouldBe 200
+            format shouldBe ImageFormat.PNG
         }
 
     @Test

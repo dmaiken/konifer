@@ -5,7 +5,7 @@ import app.photofox.vipsffm.VipsOption
 import app.photofox.vipsffm.enums.VipsSize
 import io.konifer.common.image.Fit
 import io.konifer.domain.transformation.Transformation
-import io.konifer.infrastructure.vips.DimensionCalculator.calculateDimensions
+import io.konifer.domain.transformation.TransformationDimensionNormalizer.resizeBox
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_CROP
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_HEIGHT
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_INTERESTING
@@ -17,7 +17,6 @@ import io.konifer.infrastructure.vips.toVipsInteresting
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.debug
 import java.lang.foreign.Arena
-import kotlin.math.min
 
 /**
  * Scales the image to fit within the given width and height. [Transformation.fit] is used to define the method of fitting the
@@ -51,51 +50,8 @@ object Resize : VipsTransformer {
     ): ResizePlan {
         val sourceWidth = source.width
         val sourceHeight = source.pageSafeHeight()
-        val (calculatedWidth, calculatedHeight) =
-            calculateDimensions(
-                source,
-                transformation.width.value,
-                transformation.height.value,
-                transformation.fit,
-            )
-
-        val (targetWidth, targetHeight) =
-            when {
-                transformation.canUpscale -> {
-                    Pair(calculatedWidth, calculatedHeight)
-                }
-
-                transformation.fit == Fit.STRETCH -> {
-                    Pair(
-                        min(calculatedWidth, sourceWidth),
-                        min(calculatedHeight, sourceHeight),
-                    )
-                }
-
-                transformation.fit == Fit.FIT &&
-                    (calculatedWidth > sourceWidth || calculatedHeight > sourceHeight) -> {
-                    Pair(sourceWidth, sourceHeight)
-                }
-
-                else -> {
-                    Pair(calculatedWidth, calculatedHeight)
-                }
-            }
-
-        val requiresTransformation =
-            when (transformation.fit) {
-                Fit.FILL -> {
-                    if (transformation.canUpscale) {
-                        targetWidth != sourceWidth || targetHeight != sourceHeight
-                    } else {
-                        targetWidth < sourceWidth || targetHeight < sourceHeight
-                    }
-                }
-
-                Fit.FIT, Fit.STRETCH, Fit.CROP -> {
-                    targetWidth != sourceWidth || targetHeight != sourceHeight
-                }
-            }
+        val (targetWidth, targetHeight) = resizeBox(sourceWidth, sourceHeight, transformation)
+        val requiresTransformation = targetWidth != sourceWidth || targetHeight != sourceHeight
 
         return ResizePlan(
             width = targetWidth,

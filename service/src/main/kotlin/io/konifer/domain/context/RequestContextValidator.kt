@@ -31,7 +31,8 @@ class RequestContextValidator(
     ) {
         // Reading unchanged original bytes must not be subject to generation policies or limits.
         if (transformation == Transformation.fromAttributes(originalAttributes)) return
-        TransformationValidator.validateNormalizedTransformation(context.pathConfiguration.transform.limits, transformation)
+        TransformationValidator
+            .validateNormalizedTransformation(context.pathConfiguration.transform.limits, transformation, originalAttributes)
         when (context.pathConfiguration.transform.onDemandVariant.mode) {
             OnDemandVariantMode.PROFILE_ONLY -> {
                 val profileName =

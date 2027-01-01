@@ -394,6 +394,18 @@ class VariantParameterGeneratorTest {
     }
 
     @Test
+    fun `legacy padding keys stay canonical and minimum dimensions survive storage`() {
+        val legacy = """{"width":100,"height":75,"format":"jpg","padding":{"amount":2,"color":[255,255,255,255]}}"""
+        val fixed = postgresJson.decodeFromString<ImageVariantTransformation>(legacy).toTransformation()
+        postgresJson.parseToJsonElement(VariantParameterGenerator.generateImageVariantTransformations(fixed)) shouldBe
+            postgresJson.parseToJsonElement(legacy)
+        val padded = fixed.copy(padding = fixed.padding.copy(minimumWidth = 200.toDimension(), minimumHeight = 100.toDimension()))
+        val serialized = VariantParameterGenerator.generateImageVariantTransformations(padded)
+        postgresJson.decodeFromString<ImageVariantTransformation>(serialized).toTransformation() shouldBe padded
+        padded shouldNotBe fixed
+    }
+
+    @Test
     fun `legacy raw pixel cache keys still decode and match interleaved requests`() {
         val legacy = """{"width":2,"height":2,"format":"pixels","pixels":{"channels":"RGB"}}"""
         val restored = postgresJson.decodeFromString<ImageVariantTransformation>(legacy).toTransformation()

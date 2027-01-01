@@ -62,22 +62,23 @@ class VipsImageProcessor {
         // Note: You cannot use coroutines in here unless we change up the way the arena is defined
         // FFM requires that only one thread access the native memory arena
         val transformation = transformationDataContainer.transformation
-        val preProcessed =
+        (val successful, val processed, val appliedTransformations, val processedPixelAccess) =
             preProcessingPipeline.run(
                 arena = arena,
                 source = source,
                 transformation = transformation,
             )
-        val shouldEncode = preProcessed.appliedTransformations.isNotEmpty() || sourceFormat != transformation.format
+        check(successful || !transformation.padding.hasMinimumSize) { "Image preprocessing failed" }
+        val shouldEncode = appliedTransformations.isNotEmpty() || sourceFormat != transformation.format
         val shouldGeneratePreview = lqipImplementations.isNotEmpty()
         val outputSource =
             if (shouldEncode && shouldGeneratePreview) {
-                when (preProcessed.processedPixelAccess) {
-                    PixelAccess.RANDOM -> preProcessed.processed.copy()
-                    PixelAccess.SEQUENTIAL -> preProcessed.processed.copyMemory()
+                when (processedPixelAccess) {
+                    PixelAccess.RANDOM -> processed.copy()
+                    PixelAccess.SEQUENTIAL -> processed.copyMemory()
                 }
             } else {
-                preProcessed.processed
+                processed
             }
 
         transformationDataContainer.attributes.complete(
@@ -136,17 +137,19 @@ class VipsImageProcessor {
                             sourceAttributes = sourceAttributes,
                         )
 
-                    val variantResult = variantGenerationPipeline.run(arena, source, transformation)
+                    (val successful, val processed, val requiresLqipRegeneration, val processedPixelAccess) =
+                        variantGenerationPipeline.run(arena, source, transformation)
+                    check(successful || !transformation.padding.hasMinimumSize) { "Variant transformation failed" }
                     val shouldGeneratePreview =
-                        variantResult.requiresLqipRegeneration && lqipImplementations.isNotEmpty()
+                        requiresLqipRegeneration && lqipImplementations.isNotEmpty()
                     val outputSource =
                         if (shouldGeneratePreview) {
-                            when (variantResult.processedPixelAccess) {
-                                PixelAccess.RANDOM -> variantResult.processed.copy()
-                                PixelAccess.SEQUENTIAL -> variantResult.processed.copyMemory()
+                            when (processedPixelAccess) {
+                                PixelAccess.RANDOM -> processed.copy()
+                                PixelAccess.SEQUENTIAL -> processed.copyMemory()
                             }
                         } else {
-                            variantResult.processed
+                            processed
                         }
 
                     if (shouldGeneratePreview) {
