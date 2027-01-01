@@ -37,7 +37,10 @@ import org.koin.dsl.module
 import org.koin.plugin.module.dsl.single
 
 @OptIn(ExperimentalSerializationApi::class)
-fun Application.assetRepositoryModule(datastoreProvider: DataStoreProvider): Module =
+fun assetRepositoryModule(
+    application: Application,
+    datastoreProvider: DataStoreProvider,
+): Module =
     module {
         when (datastoreProvider) {
             DataStoreProvider.IN_MEMORY -> {
@@ -47,12 +50,12 @@ fun Application.assetRepositoryModule(datastoreProvider: DataStoreProvider): Mod
             }
 
             DataStoreProvider.POSTGRES -> {
-                val properties = createPostgresProperties()
-                val connectionFactory = postgres(properties)
+                val properties = application.createPostgresProperties()
+                val connectionFactory = application.postgres(properties)
                 migrateSchema(connectionFactory)
                 val dslContext = configureR2dbcJOOQ(connectionFactory)
 
-                val rawConfig = environment.config.extractRawHocon()
+                val rawConfig = application.environment.config.extractRawHocon()
                 val scheduledJobProperties =
                     if (rawConfig.hasPath("postgres.scheduled-jobs")) {
                         Hocon.decodeFromConfig<ScheduledJobProperties>(
@@ -61,7 +64,7 @@ fun Application.assetRepositoryModule(datastoreProvider: DataStoreProvider): Mod
                     } else {
                         ScheduledJobProperties()
                     }
-                configureScheduledJobs(properties, dslContext, scheduledJobProperties)
+                application.configureScheduledJobs(properties, dslContext, scheduledJobProperties)
                 single<PostgresAssetRepository>() bind AssetRepository::class
                 single<ConnectionFactory> { connectionFactory }
                 single<DSLContext> { dslContext } withOptions {

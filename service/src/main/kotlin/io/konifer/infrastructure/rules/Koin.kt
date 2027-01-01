@@ -46,6 +46,8 @@ fun rulesModule(
     evaluationApi: RuleEvaluationApiProperties,
 ): Module =
     module {
+        if (ruleRepository.definitions.isEmpty() && !evaluationApi.enabled) return@module
+
         val configuredProviders = ruleRepository.definitions.mapTo(mutableSetOf()) { it.model.provider }
         val requiredProviders = configuredProviders + evaluationApi.enabledProviders
         val openAiApiKey =
@@ -85,7 +87,7 @@ fun rulesModule(
                 decisionsApiRuleEvaluator = if (openAiApiKey != null) lazy { get() } else null,
             )
         }
-        single { RuleDefinitionEvaluationService(get(), get()) }
+        single<RuleDefinitionEvaluationService>()
         if (evaluationApi.enabled) {
             single { evaluationApi }
             single<EvaluateRuleDefinitionUseCase>()

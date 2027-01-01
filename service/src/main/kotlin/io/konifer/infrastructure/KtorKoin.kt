@@ -34,11 +34,11 @@ import io.konifer.infrastructure.vips.vipsModule
 import io.konifer.infrastructure.work.workModule
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
-import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.koin.core.KoinApplication
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.createdAtStart
@@ -54,50 +54,35 @@ fun Application.configureKoin(
     objectStoreProvider: ObjectStoreProvider,
     ruleRepository: ConfigurationRuleDefinitionRepository,
     evaluationApi: RuleEvaluationApiProperties,
-    additionalModules: List<Module> = emptyList(),
+    configureOverrides: KoinApplication.() -> Unit,
 ) {
-    val logger = KtorSimpleLogger("io.konifer.infrastructure.KtorKoin")
-    val datastoreProvider = environment.config.getDataStoreProvider()
+    val config = environment.config
+    val datastoreProvider = config.getDataStoreProvider()
     install(Koin) {
         slf4jLogger()
-        val configuredModules =
-            mutableListOf(
-                configModule(),
-                externalSourceModule(),
-                httpModule(),
-                domainModule(),
-                appModule(),
-                mimeTypeDetectorModule(),
-                assetRepositoryModule(datastoreProvider),
-                workModule(),
-                variantModule(),
-                objectStoreModule(objectStoreProvider),
-                pathModule(),
-                vipsModule(),
-                healthModule(),
-            )
-
-        if (ruleRepository.definitions.isNotEmpty() || evaluationApi.enabled) {
-            logger.info("${ruleRepository.definitions.size} rule definitions found, initiating rules module")
-            configuredModules +=
-                rulesModule(
-                    ruleRepository = ruleRepository,
-                    dataStoreProvider = datastoreProvider,
-                    evaluationApi = evaluationApi,
-                )
-        }
-
-        configuredModules += additionalModules
-
-        modules(configuredModules)
+        modules(
+            configModule(config.extractRawHocon()),
+            externalSourceModule(config),
+            httpModule(config),
+            domainModule(),
+            appModule(),
+            mimeTypeDetectorModule(),
+            assetRepositoryModule(this@configureKoin, datastoreProvider),
+            workModule(config),
+            variantModule(),
+            objectStoreModule(config, objectStoreProvider),
+            pathModule(),
+            vipsModule(),
+            healthModule(monitor),
+            rulesModule(ruleRepository, datastoreProvider, evaluationApi),
+        )
+        configureOverrides()
     }
 }
 
-fun Application.configModule(): Module =
+fun configModule(config: Config): Module =
     module {
-        single<Config> {
-            environment.config.extractRawHocon()
-        }
+        single<Config> { config }
     }
 
 fun domainModule(): Module =

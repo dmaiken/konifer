@@ -5,7 +5,7 @@ import io.konifer.infrastructure.property.ConfigurationPropertyKeys.VariantGener
 import io.konifer.infrastructure.property.ConfigurationPropertyKeys.VariantGenerationConfigurationPropertyKeys.SYNCHRONOUS_PRIORITY
 import io.konifer.infrastructure.property.ConfigurationPropertyKeys.VariantGenerationConfigurationPropertyKeys.WORKERS
 import io.konifer.infrastructure.tryGetConfig
-import io.ktor.server.application.Application
+import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.tryGetString
 import kotlinx.coroutines.channels.Channel
 import org.koin.core.qualifier.named
@@ -14,10 +14,10 @@ import org.koin.dsl.module
 val synchronousChannel = named("synchronousChannel")
 val backgroundChannel = named("backgroundChannel")
 
-fun Application.workModule() =
+fun workModule(config: ApplicationConfig) =
     module {
         val queueSize =
-            environment.config
+            config
                 .tryGetConfig(VARIANT_GENERATION)
                 ?.tryGetString(QUEUE_SIZE)
                 ?.toInt()
@@ -33,7 +33,7 @@ fun Application.workModule() =
 
         single<PriorityChannelConsumer<WorkItem<*>>> {
             val synchronousWeight =
-                environment.config
+                config
                     .tryGetConfig(VARIANT_GENERATION)
                     ?.tryGetString(SYNCHRONOUS_PRIORITY)
                     ?.toInt()
@@ -47,7 +47,7 @@ fun Application.workModule() =
 
         single<WorkItemConsumer>(createdAtStart = true) {
             val numberOfWorkers =
-                environment.config
+                config
                     .tryGetConfig(VARIANT_GENERATION)
                     ?.tryGetString(WORKERS)
                     ?.toInt()

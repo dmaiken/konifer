@@ -151,7 +151,7 @@ class OpenAiCancellationTest : BaseFunctionalTest() {
                 val server =
                     embeddedServer(
                         Netty,
-                        serverConfig(environment) { module { serviceModule(listOf(upstreamModule)) } },
+                        serverConfig(environment) { module { serviceModule { modules(upstreamModule) } } },
                     ) {
                         connector {
                             host = "127.0.0.1"

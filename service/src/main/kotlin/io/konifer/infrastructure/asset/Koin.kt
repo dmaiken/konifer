@@ -20,7 +20,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.Url
-import io.ktor.server.application.Application
+import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.tryGetString
 import io.ktor.server.config.tryGetStringList
 import okhttp3.ConnectionPool
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit
 
 private val awsS3SourceClient = named("awsS3SourceClient")
 
-fun Application.externalSourceModule(): Module =
+fun externalSourceModule(config: ApplicationConfig): Module =
     module {
         single<HttpClient> {
             HttpClient(OkHttp) {
@@ -92,14 +92,14 @@ fun Application.externalSourceModule(): Module =
         }
         single<AssetContainerFactory> {
             val maxContentLength =
-                environment.config
+                config
                     .tryGetConfig(SOURCE)
                     ?.tryGetConfig(URL)
                     ?.tryGetString(MAX_BYTES)
                     ?.let { ByteSize.parse(it) }
                     ?: DEFAULT_UPLOAD_BODY_LIMIT
             val allowedDomains =
-                environment.config
+                config
                     .tryGetConfig(SOURCE)
                     ?.tryGetConfig(URL)
                     ?.tryGetStringList(ALLOWED_DOMAINS)
@@ -115,18 +115,18 @@ fun Application.externalSourceModule(): Module =
         }
     }
 
-fun Application.httpModule(): Module =
+fun httpModule(config: ApplicationConfig): Module =
     module {
         single<HttpProperties> {
             HttpProperties(
                 publicUrl =
-                    environment.config
+                    config
                         .tryGetConfig(HTTP)
                         ?.tryGetString(PUBLIC_URL)
                         ?.let(::Url),
             )
         }
 
-        single<UrlSigningProperties> { UrlSigningProperties.fromConfig(environment.config) }
+        single<UrlSigningProperties> { UrlSigningProperties.fromConfig(config) }
         single<AssetUrlGenerator>()
     }

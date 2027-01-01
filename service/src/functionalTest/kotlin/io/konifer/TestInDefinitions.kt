@@ -173,6 +173,6 @@ private fun TestApplicationBuilder.configureKoniferApplication(
                 }
     }
     application {
-        serviceModule(additionalModules = modules)
+        serviceModule { modules(modules) }
     }
 }

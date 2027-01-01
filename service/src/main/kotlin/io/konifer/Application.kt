@@ -22,7 +22,7 @@ import io.konifer.infrastructure.rules.getRuleEvaluationApiProperties
 import io.ktor.server.application.Application
 import io.ktor.server.netty.EngineMain
 import io.ktor.util.logging.KtorSimpleLogger
-import org.koin.core.module.Module
+import org.koin.core.KoinApplication
 
 private val logger = KtorSimpleLogger("io.konifer.Application")
 
@@ -36,10 +36,10 @@ fun main(args: Array<String>) {
 }
 
 fun Application.module() {
-    serviceModule(additionalModules = emptyList())
+    serviceModule()
 }
 
-fun Application.serviceModule(additionalModules: List<Module>) {
+fun Application.serviceModule(configureOverrides: KoinApplication.() -> Unit = {}) {
     val objectStoreProvider = environment.config.getObjectStoreProvider()
     val config = environment.config.extractRawHocon()
     val ruleRepository = ConfigurationRuleDefinitionRepository(config.getRuleDefinitions())
@@ -50,7 +50,7 @@ fun Application.serviceModule(additionalModules: List<Module>) {
         objectStoreProvider = objectStoreProvider,
         ruleRepository = ruleRepository,
         evaluationApi = evaluationApi,
-        additionalModules = additionalModules,
+        configureOverrides = configureOverrides,
     )
     configureContentNegotiation()
     configureRequestBodyLimit()

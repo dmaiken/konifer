@@ -25,7 +25,7 @@ import io.konifer.infrastructure.property.ConfigurationPropertyKeys.ObjectReposi
 import io.konifer.infrastructure.property.ConfigurationPropertyKeys.ObjectRepositoryPropertyKeys.S3PropertyKeys.SECRET_KEY
 import io.konifer.infrastructure.tryGetConfig
 import io.konifer.infrastructure.tryGetStringWithEnvironmentVariableOverride
-import io.ktor.server.application.Application
+import io.ktor.server.config.ApplicationConfig
 import io.ktor.server.config.tryGetString
 import io.ktor.util.logging.KtorSimpleLogger
 import org.koin.core.module.Module
@@ -38,11 +38,14 @@ import software.amazon.awssdk.services.s3.S3AsyncClient
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import software.amazon.awssdk.transfer.s3.S3TransferManager
 
-fun Application.objectStoreModule(provider: ObjectStoreProvider): Module =
+fun objectStoreModule(
+    config: ApplicationConfig,
+    provider: ObjectStoreProvider,
+): Module =
     module {
         val logger = KtorSimpleLogger("io.konifer.infrastructure.objectstore")
         val objectStoreConfig =
-            environment.config
+            config
                 .tryGetConfig(OBJECT_STORE)
         logger.info("Using object store provider: $provider")
         when (provider) {
