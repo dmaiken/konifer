@@ -8,6 +8,8 @@
 ![Codecov](https://img.shields.io/codecov/c/github/dmaiken/konifer)
 ![GitHub License](https://img.shields.io/github/license/dmaiken/konifer)
 
+🥳 **1.0.0 is out! The API is now stable!** 🥳
+
 **The self-hosted image backend your application doesn't have to build.**
 
 Adding image uploads means more than putting files in a bucket. Your team needs validation, thumbnails, replacement
@@ -50,13 +52,13 @@ running the same service.
 
 ## Try it
 
-Run the 1.0 release candidate with in-memory storage:
+Run Konifer with in-memory storage:
 
 ```bash
 docker run --name konifer-quickstart \
   --publish 8080:8080 \
   --env IN_MEMORY=true \
-  ghcr.io/dmaiken/konifer:1.0.0-rc.3
+  ghcr.io/dmaiken/konifer:1.0.0
 ```
 
 In-memory mode loses all uploaded images and metadata when the container stops.
