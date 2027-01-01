@@ -7,9 +7,12 @@ import app.photofox.vipsffm.enums.VipsInterpretation
 import io.konifer.domain.image.ColorSpace
 import io.konifer.domain.image.vipsProperties
 import io.konifer.domain.transformation.Transformation
+import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_ACROSS
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_BACKGROUND
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_BANDS
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_EXTEND
+import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_PAGE_HEIGHT
+import io.konifer.infrastructure.vips.pageSafeHeight
 import io.konifer.infrastructure.vips.pipeline.VipsTransformationResult
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.debug
@@ -20,15 +23,11 @@ import java.lang.foreign.Arena
  * the [Transformation.format] does not support alpha.
  */
 object Pad : VipsTransformer {
-    private val alphaBand = listOf(255.0)
-
-    private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
-
     override val name: String = "Pad"
 
     override fun decide(context: TransformationContext): TransformationDecision {
-        val padding = context.transformation.padding
-        return if (padding.amount.value > 0 && padding.color.isNotEmpty()) {
+        (val amount, val color) = context.transformation.padding
+        return if (amount.value > 0 && color.isNotEmpty()) {
             TransformationDecision.Apply(
                 requiredAlpha = AlphaRequirement.UN_PREMULTIPLIED,
                 requiredPixelAccess = PixelAccess.SEQUENTIAL,
@@ -43,8 +42,59 @@ object Pad : VipsTransformer {
         source: VImage,
         transformation: Transformation,
     ): VipsTransformationResult {
-        val (paddingAmount, color) = transformation.padding
-        val amount = paddingAmount.value
+        val border = Math.multiplyExact(2, transformation.padding.amount.value)
+        return PaddingCanvas.embed(
+            arena,
+            source,
+            transformation,
+            Math.addExact(source.width, border),
+            Math.addExact(source.pageSafeHeight(), border),
+        )
+    }
+}
+
+object PadToMinimumSize : VipsTransformer {
+    override val name = "PadToMinimumSize"
+
+    override fun decide(context: TransformationContext): TransformationDecision {
+        (val minimumWidth, val minimumHeight) = context.transformation.padding
+        if ((minimumWidth?.value ?: 0) <= context.source.width &&
+            (minimumHeight?.value ?: 0) <= context.source.pageSafeHeight()
+        ) {
+            return TransformationDecision.Skip
+        }
+        return TransformationDecision.Apply(
+            requiredAlpha = AlphaRequirement.UN_PREMULTIPLIED,
+            requiredPixelAccess = PixelAccess.SEQUENTIAL,
+        )
+    }
+
+    override fun transform(
+        arena: Arena,
+        source: VImage,
+        transformation: Transformation,
+    ): VipsTransformationResult =
+        PaddingCanvas.embed(
+            arena,
+            source,
+            transformation,
+            maxOf(source.width, transformation.padding.minimumWidth?.value ?: 0),
+            maxOf(source.pageSafeHeight(), transformation.padding.minimumHeight?.value ?: 0),
+        )
+}
+
+private object PaddingCanvas {
+    private val alphaBand = listOf(255.0)
+    private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
+
+    fun embed(
+        arena: Arena,
+        source: VImage,
+        transformation: Transformation,
+        width: Int,
+        height: Int,
+    ): VipsTransformationResult {
+        val color = transformation.padding.color
         if (color.size !in 3..4) {
             throw IllegalArgumentException("Illegal background definition: ${transformation.padding.color}")
         }
@@ -69,18 +119,37 @@ object Pad : VipsTransformer {
         val preprocessedSource =
             addAlphaBandToImageIfNeeded(
                 source = workingSource,
-                requiresAlpha = preprocessedBackground.size == 4,
+                requiresAlpha = preprocessedBackground.size == 4 || preprocessedBackground.size == 2,
             )
 
-        val processed =
-            preprocessedSource.embed(
-                amount,
-                amount,
-                (amount * 2) + preprocessedSource.width,
-                (amount * 2) + preprocessedSource.height,
+        val frameHeight = preprocessedSource.pageSafeHeight()
+        val left = (width - preprocessedSource.width) / 2
+        val top = (height - frameHeight) / 2
+
+        fun padFrame(frame: VImage) =
+            frame.embed(
+                left,
+                top,
+                width,
+                height,
                 VipsOption.Enum(OPTION_EXTEND, VipsExtend.EXTEND_BACKGROUND),
                 VipsOption.ArrayDouble(OPTION_BACKGROUND, preprocessedBackground),
             )
+
+        // libvips represents animations as vertically stacked frames.
+        val processed =
+            if (frameHeight == preprocessedSource.height) {
+                padFrame(preprocessedSource)
+            } else {
+                val frameCount = preprocessedSource.height / frameHeight
+                val frames =
+                    List(frameCount) { index ->
+                        padFrame(preprocessedSource.extractArea(0, index * frameHeight, preprocessedSource.width, frameHeight))
+                    }
+                VImage.arrayjoin(arena, frames, VipsOption.Int(OPTION_ACROSS, 1)).apply {
+                    set(OPTION_PAGE_HEIGHT, height)
+                }
+            }
 
         return VipsTransformationResult(
             processed = processed,
@@ -110,7 +179,7 @@ object Pad : VipsTransformer {
 
         if (!formatSupportsAlpha) {
             logger.debug { "Format ${transformation.format} does not support alpha, stripping alpha from background" }
-            return baseColor // Returns 1 or 3 bands
+            return if (source.hasAlpha()) baseColor + alphaBand else baseColor
         }
 
         // The image needs an alpha channel if it already has one,

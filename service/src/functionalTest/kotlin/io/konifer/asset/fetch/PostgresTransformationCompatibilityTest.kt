@@ -11,7 +11,6 @@ import io.konifer.common.image.Fit
 import io.konifer.common.image.Flip
 import io.konifer.common.image.Gravity
 import io.konifer.common.image.Rotate
-import io.konifer.infrastructure.datastore.postgres.createR2dbcDslContext
 import io.konifer.infrastructure.datastore.postgres.postgresJson
 import io.konifer.infrastructure.http.APP_CACHE_STATUS
 import io.konifer.matchers.shouldBeSuccessful
@@ -33,8 +32,7 @@ import java.time.OffsetDateTime
 class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest() {
     @Test
     fun `future attributes and LQIPs preserve original processing and derived delivery`() =
-        testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+        testPostgres(postgres) { dsl ->
             val assets = konifer().assets("future-metadata")
             val image = testImage()
             val stored =
@@ -113,9 +111,36 @@ class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest()
         }
 
     @Test
-    fun `historical transformations with omitted fields remain visible and produce cache hits`() =
+    fun `minimum padding reuses stored originals and equivalent variants`() =
         testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+            val image = testImage()
+            val assets = konifer().assets("padded")
+            assets
+                .newAsset()
+                .fromBytes(image.bytes, image.attributes.format)
+                .store()
+                .shouldBeSuccessful()
+            val path = "/assets/padded/-/content"
+            val original = client.get("$path?pad-to-height=1")
+            original.headers[APP_CACHE_STATUS] shouldBe "hit"
+            original.bodyAsBytes().contentEquals(image.bytes) shouldBe true
+
+            val padded = "$path?width=100&pad-to-height=160"
+            val generated = client.get(padded)
+            generated.headers[APP_CACHE_STATUS] shouldBe "miss"
+            val cached = client.get("$padded&pad-to-width=100")
+            cached.headers[APP_CACHE_STATUS] shouldBe "hit"
+            cached.bodyAsBytes().contentEquals(generated.bodyAsBytes()) shouldBe true
+            client.get("$path?width=100&pad-to-height=170").headers[APP_CACHE_STATUS] shouldBe "miss"
+            assets
+                .fetchInfo()
+                .shouldBeSuccessful()
+                .body.variants shouldHaveSize 3
+        }
+
+    @Test
+    fun `historical transformations with omitted fields remain visible and produce cache hits`() =
+        testPostgres(postgres) { dsl ->
             val assets = konifer().assets("legacy-transformations")
             val image = testImage()
             assets
@@ -204,8 +229,7 @@ class PostgresTransformationCompatibilityTest : BasePostgresTestContainersTest()
 
     @Test
     fun `unsupported transformations are hidden and regenerated without changing the original or future variant`() =
-        testPostgres(postgres) {
-            val dsl = createR2dbcDslContext(postgres)
+        testPostgres(postgres) { dsl ->
             val koniferClient = konifer()
             val assets = koniferClient.assets("compatibility")
             val image = testImage()

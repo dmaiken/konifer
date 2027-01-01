@@ -9,6 +9,8 @@ fun RequestedTransformation.forDelivery(resolved: Transformation): RequestedTran
         blur = resolved.blur,
         quality = resolved.quality,
         pad = resolved.padding.amount,
+        padToWidth = resolved.padding.minimumWidth,
+        padToHeight = resolved.padding.minimumHeight,
         padColor =
             resolved.padding.color
                 .takeIf { it.isNotEmpty() }

@@ -17,6 +17,8 @@ import io.konifer.common.image.ManipulationParameters.GRAVITY
 import io.konifer.common.image.ManipulationParameters.HEIGHT
 import io.konifer.common.image.ManipulationParameters.PAD
 import io.konifer.common.image.ManipulationParameters.PAD_COLOR
+import io.konifer.common.image.ManipulationParameters.PAD_TO_HEIGHT
+import io.konifer.common.image.ManipulationParameters.PAD_TO_WIDTH
 import io.konifer.common.image.ManipulationParameters.PIXEL_CHANNELS
 import io.konifer.common.image.ManipulationParameters.PIXEL_LAYOUT
 import io.konifer.common.image.ManipulationParameters.QUALITY
@@ -81,6 +83,8 @@ internal fun URLBuilder.appendTransformationParameters(requestedTransformation: 
     requestedTransformation.quality?.let { quality -> parameters.append(QUALITY, quality.toString()) }
     requestedTransformation.pad?.let { pad -> parameters.append(PAD, pad.toString()) }
     requestedTransformation.padColor?.let { padColor -> parameters.append(PAD_COLOR, padColor) }
+    requestedTransformation.padToWidth?.let { parameters.append(PAD_TO_WIDTH, it.toString()) }
+    requestedTransformation.padToHeight?.let { parameters.append(PAD_TO_HEIGHT, it.toString()) }
     requestedTransformation.profile?.let { profile -> parameters.append(VARIANT_PROFILE, profile) }
     requestedTransformation.strip
         .joinToString(",") { it.name.lowercase() }

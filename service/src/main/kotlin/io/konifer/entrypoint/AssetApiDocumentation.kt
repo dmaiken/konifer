@@ -308,6 +308,14 @@ private fun Parameters.Builder.effectParameters() {
         description = "Padding amount in pixels (default 0)."
         schema = JsonSchema(type = JsonType.INTEGER, minimum = 0.0)
     }
+    query(ManipulationParameters.PAD_TO_WIDTH) {
+        description = "Minimum canvas width in pixels after resizing and fixed padding. Centers content using pad-color."
+        schema = JsonSchema(type = JsonType.INTEGER, minimum = 1.0)
+    }
+    query(ManipulationParameters.PAD_TO_HEIGHT) {
+        description = "Minimum canvas height in pixels after resizing and fixed padding. Centers content using pad-color."
+        schema = JsonSchema(type = JsonType.INTEGER, minimum = 1.0)
+    }
     query(ManipulationParameters.PAD_COLOR) {
         description = "Padding color as #RRGGBB or #RRGGBBAA. URL-encode # as %23. Default is format-dependent."
         schema = JsonSchema(type = JsonType.STRING)

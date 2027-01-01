@@ -55,6 +55,10 @@ data class PreProcessingProperties(
     val pixelChannels: PixelChannels? = null,
     @SerialName(ManipulationParameters.PIXEL_LAYOUT)
     val pixelLayout: PixelLayout? = null,
+    @SerialName(ManipulationParameters.PAD_TO_WIDTH)
+    val padToWidth: Int? = null,
+    @SerialName(ManipulationParameters.PAD_TO_HEIGHT)
+    val padToHeight: Int? = null,
 ) {
     companion object Factory {
         val default =
@@ -80,6 +84,8 @@ data class PreProcessingProperties(
             quality = quality?.toQuality(),
             pad = pad?.toPaddingAmount(),
             padColor = padColor,
+            padToWidth = padToWidth?.toDimension(),
+            padToHeight = padToHeight?.toDimension(),
             stripMetadata = strip.joinToString(","),
             colorSpace = colorSpace,
             pixelChannels = pixelChannels,

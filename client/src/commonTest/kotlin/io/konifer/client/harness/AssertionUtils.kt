@@ -21,6 +21,8 @@ fun assertRequestedTransformation(
         requested.quality?.let { parameters["quality"] shouldBe it.toString() }
         requested.pad?.let { parameters["pad"] shouldBe it.toString() }
         requested.padColor?.let { parameters["pad-color"] shouldBe it }
+        requested.padToWidth?.let { parameters["pad-to-width"] shouldBe it.toString() }
+        requested.padToHeight?.let { parameters["pad-to-height"] shouldBe it.toString() }
         requested.profile?.let { parameters["profile"] shouldBe it }
         val strip =
             requested.strip

@@ -56,7 +56,7 @@ class TransformationNormalizer {
         limits: TransformationLimitProperties,
     ): Transformation =
         resolve(requested, originalVariantAttributes).also {
-            TransformationValidator.validateNormalizedTransformation(limits, it)
+            TransformationValidator.validateNormalizedTransformation(limits, it, originalVariantAttributes)
         }
 
     /** Resolves transformation identity without applying generation limits. */
@@ -64,8 +64,14 @@ class TransformationNormalizer {
         requested: RequestedTransformation,
         originalVariantAttributes: Attributes,
     ): Transformation {
+        // A canvas-only request inherits the original channel order and layout, including planar pixels.
+        if (originalVariantAttributes.pixels != null && requested.hasMinimumPadding &&
+            requested.copy(padToWidth = null, padToHeight = null, padColor = null) == RequestedTransformation()
+        ) {
+            return Transformation.fromAttributes(originalVariantAttributes).withPadding(requested, originalVariantAttributes)
+        }
         val (rotate, horizontalFlip, isAutoRotate) = RotateFlipNormalizer.normalizeRotateFlip(requested, originalVariantAttributes)
-        val (width, height) = TransformationDimensionNormalizer.normalizeDimensions(requested, rotate, originalVariantAttributes)
+        val [width, height] = TransformationDimensionNormalizer.normalizeDimensions(requested, rotate, originalVariantAttributes)
         val normalizedFormat = normalizeFormat(requested, originalVariantAttributes)
         val colorspace =
             ColorspaceNormalizer.normalizeColorSpace(
@@ -86,11 +92,6 @@ class TransformationNormalizer {
             filter = normalizeFilter(requested),
             blur = requested.blur ?: 0.toBlur(),
             quality = normalizeQuality(requested, normalizedFormat),
-            padding =
-                PaddingTransformation(
-                    amount = requested.pad ?: 0.toPaddingAmount(),
-                    color = normalizeBackground(requested, normalizedFormat),
-                ),
             metadata = normalizeMetadata(requested),
             colorSpace = colorspace,
             isColorSpaceLocked = isColorspaceLocked,
@@ -102,7 +103,7 @@ class TransformationNormalizer {
                     normalizedFormat = normalizedFormat,
                     isColorspaceLocked = isColorspaceLocked,
                 ),
-        ).also {
+        ).withPadding(requested, originalVariantAttributes).also {
             logger.debug { "Normalized requested transformation: $requested to: $it" }
         }
     }
@@ -137,22 +138,25 @@ class TransformationNormalizer {
         return requested.filter
     }
 
-    /**
-     * Normalizes to a list of elements representing rgba or empty if no background at all.
-     */
-    private fun normalizeBackground(
-        requested: RequestedTransformation,
-        normalizedFormat: ImageFormat,
-    ): List<Int> {
-        if (requested.pad == null || requested.pad.value == 0) {
-            // Background is useless unless padding is defined
-            return emptyList()
-        }
-        if (requested.padColor == null) {
-            return if (normalizedFormat.vipsProperties.supportsAlpha) ColorConverter.transparent else ColorConverter.white
-        }
+    private fun Transformation.withPadding(
+        request: RequestedTransformation,
+        source: Attributes,
+    ): Transformation {
+        val amount = request.pad ?: 0.toPaddingAmount()
+        if (!request.hasMinimumPadding && amount.value == 0) return this
+        val [contentWidth, contentHeight] = TransformationDimensionNormalizer.contentDimensions(source, this)
+        val border = 2L * amount.value
+        val minimumWidth = request.padToWidth?.takeIf { it.value > contentWidth + border }
+        val minimumHeight = request.padToHeight?.takeIf { it.value > contentHeight + border }
+        if (amount.value == 0 && minimumWidth == null && minimumHeight == null) return this
 
-        return ColorConverter.toRgba(requested.padColor)
+        val color =
+            when {
+                request.padColor != null -> ColorConverter.toRgba(request.padColor)
+                format.vipsProperties.supportsAlpha -> ColorConverter.transparent
+                else -> ColorConverter.white
+            }
+        return copy(padding = PaddingTransformation(amount, color, minimumWidth, minimumHeight))
     }
 
     private fun normalizeMetadata(requested: RequestedTransformation): MetadataTransformation {

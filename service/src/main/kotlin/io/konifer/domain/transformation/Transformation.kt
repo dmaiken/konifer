@@ -114,7 +114,11 @@ data class Transformation(
 data class PaddingTransformation(
     val amount: PaddingAmount,
     val color: List<Int>,
+    val minimumWidth: Dimension? = null,
+    val minimumHeight: Dimension? = null,
 ) {
+    val hasMinimumSize: Boolean get() = minimumWidth != null || minimumHeight != null
+
     companion object Factory {
         val default =
             PaddingTransformation(

@@ -12,6 +12,8 @@ object ManipulationParameters {
     const val BLUR = "blur"
     const val QUALITY = "quality"
     const val PAD = "pad"
+    const val PAD_TO_WIDTH = "pad-to-width"
+    const val PAD_TO_HEIGHT = "pad-to-height"
     const val PAD_COLOR = "pad-color"
     const val STRIP = "strip"
     const val COLOR_SPACE = "color-space"
@@ -39,6 +41,8 @@ object ManipulationParameters {
             BLUR,
             QUALITY,
             PAD,
+            PAD_TO_WIDTH,
+            PAD_TO_HEIGHT,
             PAD_COLOR,
             STRIP,
             COLOR_SPACE,

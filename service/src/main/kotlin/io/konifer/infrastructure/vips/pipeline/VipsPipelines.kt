@@ -6,6 +6,7 @@ import io.konifer.infrastructure.vips.transformer.CropFirstPage
 import io.konifer.infrastructure.vips.transformer.ForceRgbBands
 import io.konifer.infrastructure.vips.transformer.GaussianBlur
 import io.konifer.infrastructure.vips.transformer.Pad
+import io.konifer.infrastructure.vips.transformer.PadToMinimumSize
 import io.konifer.infrastructure.vips.transformer.PixelDataType
 import io.konifer.infrastructure.vips.transformer.Resize
 import io.konifer.infrastructure.vips.transformer.RotateFlip
@@ -34,6 +35,7 @@ object VipsPipelines {
             add(ColorFilter)
             add(GaussianBlur)
             add(Pad)
+            add(PadToMinimumSize)
             add(TransformColorSpace)
             add(StripMetadata)
             add(StripThumbnailExif)
@@ -48,6 +50,7 @@ object VipsPipelines {
             add(Resize)
             add(TransformColorSpace)
             add(ForceRgbBands)
+            add(PadToMinimumSize)
             add(StripMetadata)
         }.build()
 

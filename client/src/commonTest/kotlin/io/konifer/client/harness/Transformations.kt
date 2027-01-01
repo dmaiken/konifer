@@ -25,6 +25,8 @@ val allTransformationsDsl =
         rotate = Rotate.NINETY
         quality = 55
         pad = 25
+        padToWidth = 75
+        padToHeight = 90
         padColor = "#123456"
         profile = "profile"
         strip(MetadataType.EXIF, MetadataType.XMP, MetadataType.IPTC)
@@ -47,6 +49,8 @@ val allTransformationsBuilder =
         .rotate(Rotate.NINETY)
         .quality(55)
         .pad(25)
+        .padToWidth(75)
+        .padToHeight(90)
         .padColor("#123456")
         .profile("profile")
         .strip(MetadataType.EXIF, MetadataType.XMP, MetadataType.IPTC)

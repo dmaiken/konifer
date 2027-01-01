@@ -17,6 +17,8 @@ import io.konifer.common.image.ManipulationParameters.GRAVITY
 import io.konifer.common.image.ManipulationParameters.HEIGHT
 import io.konifer.common.image.ManipulationParameters.PAD
 import io.konifer.common.image.ManipulationParameters.PAD_COLOR
+import io.konifer.common.image.ManipulationParameters.PAD_TO_HEIGHT
+import io.konifer.common.image.ManipulationParameters.PAD_TO_WIDTH
 import io.konifer.common.image.ManipulationParameters.PIXEL_CHANNELS
 import io.konifer.common.image.ManipulationParameters.PIXEL_LAYOUT
 import io.konifer.common.image.ManipulationParameters.QUALITY
@@ -63,11 +65,10 @@ class RequestContextFactory(
     }
 
     fun fromStoreRequest(path: String): StoreRequestContext {
-        val parsedPath = parsePath(path)
-        if (parsedPath.selectorPath != null) {
+        (val route = assetPath, val selectorPath) = parsePath(path)
+        if (selectorPath != null) {
             throw InvalidPathException("Store request cannot have modifiers in path: $path")
         }
-        val route = parsedPath.assetPath
         val pathConfiguration = pathConfigurationRepository.fetch(route)
 
         return StoreRequestContext(
@@ -82,10 +83,10 @@ class RequestContextFactory(
         queryParameters: Parameters,
         origin: RequestConnectionPoint,
     ): QueryRequestContext {
-        val parsedPath = parsePath(path)
+        (val assetPath, val selectorPath) = parsePath(path)
         val querySelectors =
             extractQuerySelectors(
-                path = parsedPath.selectorPath,
+                path = selectorPath,
                 parameters = queryParameters,
             )
         val requestedTransformation =
@@ -93,14 +94,14 @@ class RequestContextFactory(
                 headers = headers,
                 parameters = queryParameters,
             )
-        val pathConfiguration = pathConfigurationRepository.fetch(parsedPath.assetPath)
+        val pathConfiguration = pathConfigurationRepository.fetch(assetPath)
         requestContextValidator.validateFetchRequest(
             querySelectors = querySelectors,
             requestedTransformation = requestedTransformation,
         )
 
         return QueryRequestContext(
-            path = parsedPath.assetPath,
+            path = assetPath,
             pathConfiguration = pathConfiguration,
             selectors = querySelectors,
             requestedTransformation = requestedTransformation,
@@ -117,17 +118,17 @@ class RequestContextFactory(
         path: String,
         queryParameters: Parameters,
     ): DeleteRequestContext {
-        val parsedPath = parsePath(path)
+        (val assetPath, val selectorPath) = parsePath(path)
         val unknownParameters = queryParameters.names().filter { it != LIMIT_PARAMETER && !it.startsWith("label:") }
         if (unknownParameters.isNotEmpty()) {
             throw InvalidRequestException("Unknown delete query parameters: ${unknownParameters.sorted().joinToString()}")
         }
 
         return DeleteRequestContext(
-            path = parsedPath.assetPath,
+            path = assetPath,
             selection =
                 extractDeleteSelectors(
-                    path = parsedPath.selectorPath,
+                    path = selectorPath,
                     parameters = queryParameters,
                 ),
             labels = extractLabels(queryParameters),
@@ -135,27 +136,27 @@ class RequestContextFactory(
     }
 
     fun fromUpdateRequest(path: String): UpdateRequestContext {
-        val parsedPath = parsePath(path)
-        val selectors =
+        (val assetPath, val selectorPath) = parsePath(path)
+        (val entryId, val specifiedModifiers) =
             extractQuerySelectors(
-                path = parsedPath.selectorPath,
+                path = selectorPath,
                 parameters = Parameters.Empty,
             )
-        if (selectors.entryId == null) {
+        if (entryId == null) {
             throw InvalidPathException("Entry id must be specified on an update request")
         }
-        if (selectors.specifiedModifiers.limit) {
+        if (specifiedModifiers.limit) {
             throw InvalidPathException("Limit cannot be supplied on update request")
         }
-        if (selectors.specifiedModifiers.returnFormat) {
+        if (specifiedModifiers.returnFormat) {
             throw InvalidPathException("Return format cannot be supplied on update request")
         }
-        if (selectors.specifiedModifiers.orderBy) {
+        if (specifiedModifiers.orderBy) {
             throw InvalidPathException("Order cannot be supplied on update request")
         }
         return UpdateRequestContext(
-            path = parsedPath.assetPath,
-            entryId = selectors.entryId,
+            path = assetPath,
+            entryId = entryId,
         )
     }
 
@@ -227,6 +228,8 @@ class RequestContextFactory(
                 quality = parameters.integer(QUALITY)?.toQuality() ?: variantProfile?.quality,
                 pad = parameters.integer(PAD)?.toPaddingAmount() ?: variantProfile?.pad,
                 padColor = parameters[PAD_COLOR] ?: variantProfile?.padColor,
+                padToWidth = parameters.integer(PAD_TO_WIDTH)?.toDimension() ?: variantProfile?.padToWidth,
+                padToHeight = parameters.integer(PAD_TO_HEIGHT)?.toDimension() ?: variantProfile?.padToHeight,
                 stripMetadata = parameters[STRIP] ?: variantProfile?.stripMetadata,
                 colorSpace =
                     TransformableColorSpace.fromQueryParameters(parameters, COLOR_SPACE)
@@ -245,13 +248,13 @@ class RequestContextFactory(
                 .entries()
                 .filter { it.key.startsWith("label:") }
                 .map { Pair(it.key.substringAfter("label:"), it.value) }
-                .associate { it.first to it.second }
+                .associate { (val first, val second) -> first to second }
 
         if (labels.values.any { it.size != 1 }) {
             throw InvalidLabelsException("Labels must have exactly one value")
         }
 
-        return labels.mapValues { (_, value) -> value.first() }.toAssetLabels()
+        return labels.mapValues { [_, value] -> value.first() }.toAssetLabels()
     }
 
     /**

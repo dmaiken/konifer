@@ -52,6 +52,8 @@ class RequestedTransformationDsl {
 
     /** Padding color accepted by the Konifer server. */
     var padColor: String? = null
+    var padToWidth: Int? = null
+    var padToHeight: Int? = null
 
     /** Name of a server-configured variant profile. */
     var profile: String? = null
@@ -85,6 +87,8 @@ class RequestedTransformationDsl {
             quality = quality,
             pad = pad,
             padColor = padColor,
+            padToWidth = padToWidth,
+            padToHeight = padToHeight,
             profile = profile,
             strip = strip.toSet(),
             colorSpace = colorSpace,
@@ -133,6 +137,8 @@ class RequestedTransformation internal constructor(
     val colorSpace: TransformableColorSpace?,
     val pixelChannels: String?,
     val pixelLayout: PixelLayout?,
+    val padToWidth: Int? = null,
+    val padToHeight: Int? = null,
 ) {
     companion object {
         /** A request for the stored image without transformations. */
@@ -202,6 +208,15 @@ class RequestedTransformation internal constructor(
         /** Sets the padding color accepted by the Konifer server. */
         fun padColor(padColor: String): Builder = apply { this.padColor = padColor }
 
+        private var padToWidth: Int? = null
+        private var padToHeight: Int? = null
+
+        /** Centers the image on a canvas at least this wide after fixed padding. */
+        fun padToWidth(width: Int): Builder = apply { padToWidth = width }
+
+        /** Centers the image on a canvas at least this tall after fixed padding. */
+        fun padToHeight(height: Int): Builder = apply { padToHeight = height }
+
         private var profile: String? = null
 
         /** Sets the name of a server-configured variant profile. */
@@ -242,6 +257,8 @@ class RequestedTransformation internal constructor(
                 quality = quality,
                 pad = pad,
                 padColor = padColor,
+                padToWidth = padToWidth,
+                padToHeight = padToHeight,
                 profile = profile,
                 strip = strip.toSet(),
                 colorSpace = colorSpace,
