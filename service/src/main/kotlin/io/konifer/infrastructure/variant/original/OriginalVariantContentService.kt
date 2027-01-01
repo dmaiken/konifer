@@ -13,23 +13,21 @@ import io.konifer.domain.rules.upload.DefaultRuleAction
 import io.konifer.domain.rules.upload.UploadRule
 import io.konifer.domain.rules.upload.UploadRuleset
 import io.konifer.infrastructure.rules.RuleDecisionEngine
-import io.konifer.infrastructure.rules.RuleEvaluator
-import io.konifer.infrastructure.variant.Siglip2TensorTransformation
+import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
 import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
-import io.konifer.infrastructure.vips.processor.ImageTensor
 import io.konifer.infrastructure.vips.processor.PreprocessOutput
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
-import io.konifer.infrastructure.vips.processor.VipsTensorProcessor
 import io.ktor.util.cio.readChannel
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
 
 class OriginalVariantContentService(
-    private val ruleEvaluator: Lazy<RuleEvaluator>,
-    private val vipsTensorProcessor: VipsTensorProcessor,
+    private val ruleDefinitionEvaluationService: Lazy<RuleDefinitionEvaluationService>,
     private val ruleDefinitionRepository: Lazy<RuleDefinitionRepository>,
     private val vipsImageProcessor: VipsImageProcessor,
 ) {
@@ -44,7 +42,7 @@ class OriginalVariantContentService(
     ): UploadRuleDecision =
         withContext(Dispatchers.IO) {
             var preprocessOutput: PreprocessOutput? = null
-            val (evaluationResult, decision) =
+            val [evaluationResult, decision] =
                 canProcess(
                     sourceFile = sourceFile,
                     uploadRuleset = uploadRuleset,
@@ -53,6 +51,7 @@ class OriginalVariantContentService(
                 )
 
             // If rules allow, preprocess variant
+            currentCoroutineContext().ensureActive()
             if (decision.accept) {
                 Vips.run { arena ->
                     val source =
@@ -109,32 +108,17 @@ class OriginalVariantContentService(
                 .takeIf { it.isNotEmpty() }
                 ?: return Pair(RuleDefinitionsEvaluationResult.none, defaultDecision)
 
-        val imageTensor =
-            withContext(Dispatchers.IO) {
-                var result: ImageTensor? = null
-                Vips.run { arena ->
-                    result =
-                        vipsTensorProcessor.process(
-                            sourceFile = sourceFile,
-                            sourceFormat = sourceFormat,
-                            arena = arena,
-                            tensorTransformation = Siglip2TensorTransformation,
-                        )
-                }
-                checkNotNull(result)
-            }
-
         val ruleDefinitions =
             rulesToEvaluate
+                .distinctBy { it.rule }
                 .map { ruleDefinitionRepository.value.fetch(it.rule) }
-                .distinctBy { it.name }
         val result =
-            ruleEvaluator.value.evaluate(
+            ruleDefinitionEvaluationService.value.evaluate(
+                sourceFile = sourceFile,
+                sourceFormat = sourceFormat,
                 ruleDefinitions = ruleDefinitions,
-                tensor = imageTensor,
             )
 
-        // Iterator through rules and determine match
         return Pair(
             first = result,
             second =

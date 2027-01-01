@@ -121,6 +121,8 @@ dependencies {
     implementation(libs.onnx.runtime)
     implementation(libs.huggingface.tokenizers)
 
+    implementation(libs.openai)
+
     // Dependencies needed by testFixtures
     testFixturesImplementation(project(":common"))
     testFixturesImplementation(libs.kotlin.test.junit)
@@ -145,6 +147,8 @@ val functionalTest =
             implementation(testFixtures(project()))
             implementation(project(":common"))
             implementation(project(":client"))
+            implementation(libs.wiremock.standalone)
+            implementation(libs.openapi.validator)
         }
 
         targets.configureEach {

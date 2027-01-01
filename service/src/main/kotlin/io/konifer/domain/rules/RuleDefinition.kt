@@ -1,10 +1,9 @@
 package io.konifer.domain.rules
 
-import io.konifer.common.http.EvaluateRuleDefinitionsRequest
-import io.konifer.common.http.RuleDefinitionRequest
 import kotlinx.serialization.Serializable
 
 data class RuleDefinition(
+    val model: RuleModel,
     val name: RuleName,
     val prompts: List<RulePrompt>,
     val threshold: RuleDefinitionThreshold,
@@ -33,6 +32,12 @@ value class RuleDefinitions(
         if (definitions.size > 10) {
             throw InvalidRuleDefinitionException("Maximum of 10 rule definitions allowed per request")
         }
+        val names = mutableSetOf<RuleName>()
+        definitions.forEach { definition ->
+            if (!names.add(definition.name)) {
+                throw InvalidRuleDefinitionException("Duplicate rule name '${definition.name.value}'")
+            }
+        }
     }
 }
 
@@ -47,18 +52,3 @@ value class RuleDefinitionThreshold(
         }
     }
 }
-
-fun RuleDefinitionRequest.toRuleDefinition(): RuleDefinition =
-    RuleDefinition(
-        name = RuleName(name),
-        prompts = prompts.map { RulePrompt(it) },
-        threshold = RuleDefinitionThreshold(threshold),
-    )
-
-fun EvaluateRuleDefinitionsRequest.toRuleDefinitions(): RuleDefinitions =
-    RuleDefinitions(
-        definitions =
-            definitions.map { definition ->
-                definition.toRuleDefinition()
-            },
-    )

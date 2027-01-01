@@ -13,6 +13,7 @@ class RuleDefinitionTest {
     fun `constructor accepts up to 100 prompts`() {
         shouldNotThrowAny {
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("test-rule"),
                 prompts = List(100) { RulePrompt("prompt-$it") },
                 threshold = RuleDefinitionThreshold(0.5),
@@ -24,6 +25,7 @@ class RuleDefinitionTest {
     fun `constructor rejects empty prompts`() {
         shouldThrow<InvalidRuleDefinitionException> {
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("test-rule"),
                 prompts = emptyList(),
                 threshold = RuleDefinitionThreshold(0.5),
@@ -35,6 +37,7 @@ class RuleDefinitionTest {
     fun `constructor rejects more than 100 prompts`() {
         shouldThrow<InvalidRuleDefinitionException> {
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("test-rule"),
                 prompts = List(101) { RulePrompt("prompt-$it") },
                 threshold = RuleDefinitionThreshold(0.5),
@@ -46,6 +49,7 @@ class RuleDefinitionTest {
     fun `constructor rejects definitions with duplicate prompts`() {
         shouldThrow<InvalidRuleDefinitionException> {
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("test-rule"),
                 prompts = List(2) { RulePrompt("prompt") },
                 threshold = RuleDefinitionThreshold(0.5),

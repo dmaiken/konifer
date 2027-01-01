@@ -5,7 +5,7 @@ koin-plugin-version = "1.2.3"
 kotlin-version = "2.5.0"
 kotlinx-serialization-version = "1.13.0"
 ktlint-gradle-version = "15.0.1"
-ktlint-engine-version = "1.8.0"
+ktlint-engine-version = "2.0.0"
 ktor-version = "3.6.3"
 logback-version = "1.6.10"
 r2dbc-migrate-version = "4.1.0"
@@ -41,6 +41,9 @@ onnx-runtime-version = "1.32.0"
 huggingface-tokenizers-version = "0.41.0"
 maven-publish-version = "0.37.0"
 netty-version = "4.2.22.Final"
+openai-version = "5.0.0"
+wiremock-version = "3.13.3"
+openapi-validator-version = "3.0.0"
 
 [libraries]
 jooq = { module = "org.jooq:jooq", version.ref = "jooq-version" }
@@ -125,6 +128,10 @@ onnx-runtime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref =
 huggingface-tokenizers = {  module = "ai.djl.huggingface:tokenizers", version.ref = "huggingface-tokenizers-version" }
 
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty-version" }
+
+openai = { module = "com.openai:openai-java", version.ref = "openai-version" }
+wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock-version" }
+openapi-validator = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "openapi-validator-version" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-version" }

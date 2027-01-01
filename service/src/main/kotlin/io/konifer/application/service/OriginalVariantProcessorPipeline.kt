@@ -21,7 +21,9 @@ import io.ktor.utils.io.close
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.io.path.createLinkPointingTo
 
@@ -85,19 +87,18 @@ class OriginalVariantProcessorPipeline(
             } else {
                 null
             }
-        val eagerVariantWriteChannel = eagerVariantTemporaryFile?.toFile()?.writeChannel()
-
         val schedulerProcess =
             scope.async {
-                launch {
-                    teeStream(
-                        source = outputChannel,
-                        firstChannel = objectStoreChannel,
-                        secondChannel = eagerVariantWriteChannel,
-                    )
-                }
-
-                val jobDeferred =
+                coroutineScope {
+                    val eagerVariantWriteChannel =
+                        eagerVariantTemporaryFile?.toFile()?.writeChannel(coroutineContext + Dispatchers.IO)
+                    launch {
+                        teeStream(
+                            source = outputChannel,
+                            firstChannel = objectStoreChannel,
+                            secondChannel = eagerVariantWriteChannel,
+                        )
+                    }
                     originalVariantContentProcessor.process(
                         sourceFormat = attributes.format,
                         lqipImplementations = context.pathConfiguration.lqip,
@@ -105,8 +106,7 @@ class OriginalVariantProcessorPipeline(
                         transformationDataContainer = transformationData,
                         uploadRuleset = context.pathConfiguration.uploadRuleset,
                     )
-
-                jobDeferred.await()
+                }
             }
 
         return ProcessingPipeline(
@@ -127,11 +127,7 @@ class OriginalVariantProcessorPipeline(
         val objectStoreChannel = ByteChannel()
         val eagerVariantFile =
             if (hasEagerVariants) {
-                TemporaryFileFactory.createPreProcessedTempFile(attributes.format.extension).apply {
-                    // Hard reference - not a symbolic link!! This prevents the underlying file
-                    // from being deleted when the container is closed
-                    createLinkPointingTo(container.getTemporaryFile())
-                }
+                TemporaryFileFactory.createPreProcessedTempFile(attributes.format.extension)
             } else {
                 null
             }
@@ -140,6 +136,8 @@ class OriginalVariantProcessorPipeline(
         val passthroughProcess: Deferred<UploadRuleDecision> =
             scope.async {
                 runCatching {
+                    // Keep the original alive after the upload container closes.
+                    eagerVariantFile?.createLinkPointingTo(container.getTemporaryFile())
                     teeStream(
                         source = container.getTemporaryFile().readChannel(),
                         firstChannel = objectStoreChannel,
@@ -163,7 +161,7 @@ class OriginalVariantProcessorPipeline(
         )
     }
 
-    private suspend fun normalizePreProcessing(
+    private fun normalizePreProcessing(
         context: StoreRequestContext,
         attributes: Attributes,
     ): Transformation {

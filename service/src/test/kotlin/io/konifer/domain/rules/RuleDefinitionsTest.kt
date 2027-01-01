@@ -14,7 +14,8 @@ class RuleDefinitionsTest {
         val definitions =
             List(11) {
                 RuleDefinition(
-                    name = RuleName("test-rule"),
+                    model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                    name = RuleName("test-rule-$it"),
                     prompts = listOf(RulePrompt("prompt-$it")),
                     threshold = RuleDefinitionThreshold(0.5),
                 )
@@ -32,13 +33,29 @@ class RuleDefinitionsTest {
         }.message shouldBe "At least one rule request is required"
     }
 
+    @Test
+    fun `rejects case insensitive duplicate names across providers`() {
+        val local =
+            RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                name = RuleName("tree"),
+                prompts = listOf(RulePrompt("tree")),
+                threshold = RuleDefinitionThreshold(0.5),
+            )
+        val remote = local.copy(name = RuleName("TREE"), model = RuleModel.OpenAi("test-model"))
+        shouldThrow<InvalidRuleDefinitionException> {
+            RuleDefinitions(listOf(local, remote))
+        }.message shouldBe "Duplicate rule name 'tree'"
+    }
+
     @ParameterizedTest
     @ValueSource(ints = [1, 9])
     fun `can have definitions between min and max`(definitionAmount: Int) {
         val definitions =
             List(definitionAmount) {
                 RuleDefinition(
-                    name = RuleName("test-rule"),
+                    model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                    name = RuleName("test-rule-$it"),
                     prompts = listOf(RulePrompt("prompt-$it")),
                     threshold = RuleDefinitionThreshold(0.5),
                 )

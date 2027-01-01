@@ -13,4 +13,6 @@ data class RuleDefinitionRequest(
     val name: String,
     val prompts: List<String>,
     val threshold: Double,
+    val provider: RuleProvider? = null,
+    val model: String? = null,
 )

@@ -14,6 +14,6 @@ value class RulePrompt private constructor(
     }
 
     companion object {
-        operator fun invoke(prompt: String): RulePrompt = RulePrompt(prompt.trim().lowercase())
+        operator fun invoke(prompt: String): RulePrompt = RulePrompt(prompt.trim())
     }
 }

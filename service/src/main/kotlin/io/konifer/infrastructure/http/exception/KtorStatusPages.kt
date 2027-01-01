@@ -17,6 +17,10 @@ import io.konifer.domain.ports.AssetSourceUnavailableException
 import io.konifer.domain.ports.InvalidAssetSourceException
 import io.konifer.domain.ports.RemoteAssetTooLargeException
 import io.konifer.domain.rules.InvalidRuleDefinitionException
+import io.konifer.domain.rules.InvalidRuleEvaluationResponseException
+import io.konifer.domain.rules.RuleEvaluationRefusedException
+import io.konifer.domain.rules.RuleEvaluationTimeoutException
+import io.konifer.domain.rules.RuleEvaluationUnavailableException
 import io.konifer.domain.transformation.InvalidTransformationException
 import io.ktor.http.BadContentTypeFormatException
 import io.ktor.http.HttpStatusCode
@@ -42,6 +46,10 @@ fun Application.configureStatusPages() =
         error<UnsupportedMediaTypeException>(HttpStatusCode.UnsupportedMediaType, ErrorCode.UNSUPPORTED_MEDIA_TYPE)
         error<InvalidAssetException>(HttpStatusCode.BadRequest, ErrorCode.INVALID_REQUEST)
         error<InvalidRuleDefinitionException>(HttpStatusCode.BadRequest, ErrorCode.INVALID_REQUEST)
+        error<RuleEvaluationRefusedException>(HttpStatusCode.UnprocessableEntity, ErrorCode.RULE_EVALUATION_REFUSED)
+        error<InvalidRuleEvaluationResponseException>(HttpStatusCode.BadGateway, ErrorCode.RULE_EVALUATION_INVALID_RESPONSE)
+        error<RuleEvaluationUnavailableException>(HttpStatusCode.ServiceUnavailable, ErrorCode.RULE_EVALUATION_UNAVAILABLE)
+        error<RuleEvaluationTimeoutException>(HttpStatusCode.GatewayTimeout, ErrorCode.RULE_EVALUATION_TIMEOUT)
         error<InvalidLabelsException>(HttpStatusCode.BadRequest, ErrorCode.INVALID_REQUEST)
         error<InvalidPathException>(HttpStatusCode.BadRequest, ErrorCode.INVALID_PATH)
         error<ContentTypeNotPermittedException>(HttpStatusCode.Forbidden, ErrorCode.FORBIDDEN)

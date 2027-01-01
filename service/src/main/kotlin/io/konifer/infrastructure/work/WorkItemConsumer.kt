@@ -1,5 +1,6 @@
 package io.konifer.infrastructure.work
 
+import io.konifer.domain.rules.RuleEvaluationException
 import io.konifer.infrastructure.rules.evaluate.RuleDefinitionEvaluationService
 import io.konifer.infrastructure.variant.original.OriginalVariantContentService
 import io.konifer.infrastructure.vips.processor.VipsImageProcessor
@@ -69,9 +70,9 @@ class WorkItemConsumer(
     }
 
     private suspend fun handle(workItem: ProcessOriginalVariantContentWorkItem) {
-        logger.debug { "Handling ProcessOriginalVariantContentWorkItem: $workItem" }
+        logger.debug { "Handling ProcessOriginalVariantContentWorkItem" }
         try {
-            val response =
+            workItem.runInWorker {
                 originalVariantContentService.process(
                     uploadRuleset = workItem.uploadRuleset,
                     transformationDataContainer = workItem.transformationDataContainer,
@@ -79,30 +80,34 @@ class WorkItemConsumer(
                     sourceFormat = workItem.sourceFormat,
                     sourceFile = workItem.source,
                 )
-            workItem.deferredResult.complete(response)
+            }
         } catch (e: CancellationException) {
             workItem.deferredResult.completeExceptionally(e)
             throw e
+        } catch (e: RuleEvaluationException) {
+            workItem.deferredResult.completeExceptionally(e)
         } catch (e: Exception) {
-            logger.error("Error while processing original variant with request: {}", workItem, e)
+            logger.error("Error while processing original variant", e)
             workItem.deferredResult.completeExceptionally(e)
         }
     }
 
     private suspend fun handle(workItem: EvaluateRuleDefinitionsWorkItem) {
         try {
-            val result =
+            workItem.runInWorker {
                 ruleDefinitionEvaluationService.value.evaluate(
                     sourceFile = workItem.source,
                     sourceFormat = workItem.sourceFormat,
                     ruleDefinitions = workItem.ruleDefinitions,
                 )
-            workItem.deferredResult.complete(result)
+            }
         } catch (e: CancellationException) {
             workItem.deferredResult.completeExceptionally(e)
             throw e
+        } catch (e: RuleEvaluationException) {
+            workItem.deferredResult.completeExceptionally(e)
         } catch (e: Exception) {
-            logger.error("Error while evaluating rule definitions with request: {}", workItem, e)
+            logger.error("Error while evaluating rule definitions", e)
             workItem.deferredResult.completeExceptionally(e)
         }
     }

@@ -23,5 +23,6 @@ data class ProcessOriginalVariantContentWorkItem(
     val lqipImplementations: Set<LQIPImplementation>,
     val transformationDataContainer: TransformationDataContainer,
     val uploadRuleset: UploadRuleset,
-    override val deferredResult: CompletableDeferred<UploadRuleDecision>,
-) : WorkItem<UploadRuleDecision>
+    override val deferredResult: CompletableDeferred<UploadRuleDecision> = CompletableDeferred(),
+    override val lifecycle: RequestWorkLifecycle = RequestWorkLifecycle(),
+) : RequestWorkItem<UploadRuleDecision>

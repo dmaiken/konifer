@@ -10,6 +10,7 @@ import io.konifer.domain.variant.VariantService
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.utils.io.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.io.path.deleteIfExists
 
@@ -23,7 +24,8 @@ class AssetEventListener(
     private val logger = KtorSimpleLogger(this::class.qualifiedName!!)
 
     init {
-        applicationScope.launch {
+        // The event bus has no replay. Subscribe before the first upload can publish.
+        applicationScope.launch(start = CoroutineStart.UNDISPATCHED) {
             bus.events.collect { event ->
                 this@launch.launch {
                     runCatching {

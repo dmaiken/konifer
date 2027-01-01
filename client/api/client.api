@@ -736,6 +736,10 @@ public final class io/konifer/common/http/ErrorCode : java/lang/Enum {
 	public static final field INVALID_SOURCE Lio/konifer/common/http/ErrorCode;
 	public static final field INVALID_TRANSFORMATION Lio/konifer/common/http/ErrorCode;
 	public static final field NOT_FOUND Lio/konifer/common/http/ErrorCode;
+	public static final field RULE_EVALUATION_INVALID_RESPONSE Lio/konifer/common/http/ErrorCode;
+	public static final field RULE_EVALUATION_REFUSED Lio/konifer/common/http/ErrorCode;
+	public static final field RULE_EVALUATION_TIMEOUT Lio/konifer/common/http/ErrorCode;
+	public static final field RULE_EVALUATION_UNAVAILABLE Lio/konifer/common/http/ErrorCode;
 	public static final field SOURCE_UNAVAILABLE Lio/konifer/common/http/ErrorCode;
 	public static final field TRANSFORMATION_NOT_ALLOWED Lio/konifer/common/http/ErrorCode;
 	public static final field UNKNOWN Lio/konifer/common/http/ErrorCode;
@@ -1046,15 +1050,20 @@ public final class io/konifer/common/http/PixelAttributesResponse$Companion {
 
 public final class io/konifer/common/http/RuleDefinitionRequest {
 	public static final field Companion Lio/konifer/common/http/RuleDefinitionRequest$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/util/List;D)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;DLio/konifer/common/http/RuleProvider;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;DLio/konifer/common/http/RuleProvider;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/List;
 	public final fun component3 ()D
-	public final fun copy (Ljava/lang/String;Ljava/util/List;D)Lio/konifer/common/http/RuleDefinitionRequest;
-	public static synthetic fun copy$default (Lio/konifer/common/http/RuleDefinitionRequest;Ljava/lang/String;Ljava/util/List;DILjava/lang/Object;)Lio/konifer/common/http/RuleDefinitionRequest;
+	public final fun component4 ()Lio/konifer/common/http/RuleProvider;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;DLio/konifer/common/http/RuleProvider;Ljava/lang/String;)Lio/konifer/common/http/RuleDefinitionRequest;
+	public static synthetic fun copy$default (Lio/konifer/common/http/RuleDefinitionRequest;Ljava/lang/String;Ljava/util/List;DLio/konifer/common/http/RuleProvider;Ljava/lang/String;ILjava/lang/Object;)Lio/konifer/common/http/RuleDefinitionRequest;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getModel ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPrompts ()Ljava/util/List;
+	public final fun getProvider ()Lio/konifer/common/http/RuleProvider;
 	public final fun getThreshold ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1072,6 +1081,20 @@ public final synthetic class io/konifer/common/http/RuleDefinitionRequest$$seria
 }
 
 public final class io/konifer/common/http/RuleDefinitionRequest$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class io/konifer/common/http/RuleProvider : java/lang/Enum {
+	public static final field Companion Lio/konifer/common/http/RuleProvider$Companion;
+	public static final field LOCAL Lio/konifer/common/http/RuleProvider;
+	public static final field OPEN_AI Lio/konifer/common/http/RuleProvider;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/konifer/common/http/RuleProvider;
+	public static fun values ()[Lio/konifer/common/http/RuleProvider;
+}
+
+public final class io/konifer/common/http/RuleProvider$Companion {
+	public final fun getDefault ()Lio/konifer/common/http/RuleProvider;
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 

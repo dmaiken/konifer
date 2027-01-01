@@ -1,8 +1,10 @@
 package io.konifer.infrastructure.rules.inference.embedding
 
 import ai.onnxruntime.OrtEnvironment
+import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.konifer.infrastructure.rules.inference.EmbeddingModel
@@ -41,11 +43,13 @@ class Siglip2RulePromptEmbeddingServiceTest {
     private val ruleDefinitions =
         listOf(
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("test-prompt"),
                 prompts = listOf(RulePrompt(prompt1)),
                 threshold = RuleDefinitionThreshold(0.5),
             ),
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("another-test-prompt"),
                 prompts = listOf(RulePrompt(prompt2)),
                 threshold = RuleDefinitionThreshold(0.9),
@@ -161,6 +165,7 @@ class Siglip2RulePromptEmbeddingServiceTest {
                     ruleDefinitions =
                         listOf(
                             RuleDefinition(
+                                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                                 name = RuleName("test-prompt"),
                                 prompts = listOf(RulePrompt(prompt1)),
                                 threshold = RuleDefinitionThreshold(0.5),

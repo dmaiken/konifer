@@ -5,15 +5,19 @@ import app.photofox.vipsffm.Vips
 import io.konifer.ImageFactory
 import io.konifer.TestImageType
 import io.konifer.common.image.ImageFormat
+import io.konifer.domain.rules.LocalRuleModel
+import io.konifer.domain.rules.RuleModel
+import io.konifer.infrastructure.rules.evaluate.ModelTransformationFactory
 import io.konifer.infrastructure.rules.inference.OnnxSessionFactory
-import io.konifer.infrastructure.variant.Siglip2TensorTransformation
 import io.konifer.infrastructure.vips.processor.ImageTensor
-import io.konifer.infrastructure.vips.processor.VipsTensorProcessor
+import io.konifer.infrastructure.vips.processor.ModelTransformedInput
+import io.konifer.infrastructure.vips.processor.VipsModelProcessor
 import io.kotest.matchers.collections.shouldHaveAtLeastSize
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.floats.shouldNotBeNaN
 import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
@@ -28,7 +32,7 @@ import kotlin.math.sqrt
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class Siglip2ContentEmbeddingServiceTest {
     private val environment = OrtEnvironment.getEnvironment()
-    private val tensorProcessor = VipsTensorProcessor()
+    private val tensorProcessor = VipsModelProcessor()
 
     private lateinit var service: Siglip2ContentEmbeddingService
 
@@ -40,6 +44,9 @@ class Siglip2ContentEmbeddingServiceTest {
                 onnxSessionFactory = OnnxSessionFactory(environment),
             )
     }
+
+    @AfterAll
+    fun afterAll() = service.close()
 
     @Test
     fun `can generate embeddings`() =
@@ -86,14 +93,20 @@ class Siglip2ContentEmbeddingServiceTest {
         val sourceFile = Files.createTempFile("siglip2-content-embedding", format.extension)
         Files.write(sourceFile, image.bytes)
         sourceFile.toFile().deleteOnExit()
-        return tensorProcessor
-            .process(
-                arena = arena,
-                sourceFile = sourceFile,
-                sourceFormat = format,
-                tensorTransformation = Siglip2TensorTransformation,
-            ).also {
-                it.values.isDirect shouldBe true
-            }
+        val input =
+            tensorProcessor
+                .process(
+                    arena = arena,
+                    sourceFile = sourceFile,
+                    sourceFormat = format,
+                    modelTransformation =
+                        ModelTransformationFactory.create(
+                            RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
+                            format,
+                        ),
+                )
+        check(input is ModelTransformedInput.Tensor)
+        input.tensor.values.isDirect shouldBe true
+        return input.tensor
     }
 }

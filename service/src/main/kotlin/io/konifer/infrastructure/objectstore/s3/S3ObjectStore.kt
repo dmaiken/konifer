@@ -62,13 +62,14 @@ class S3ObjectStore(
                 }.requestBody(requestBody)
                 .build()
 
-        runCatching {
-            s3TransferManager.upload(uploadRequest).completionFuture().await()
-        }.onFailure { e ->
-            if (e is NoSuchBucketException) {
-                logger.error("S3 bucket does not exist: ${request.bucket}, key: ${request.key}", e)
-            }
-        }.getOrThrow()
+        val _ =
+            runCatching {
+                s3TransferManager.upload(uploadRequest).completionFuture().await()
+            }.onFailure { e ->
+                if (e is NoSuchBucketException) {
+                    logger.error("S3 bucket does not exist: ${request.bucket}, key: ${request.key}", e)
+                }
+            }.getOrThrow()
 
         return Instant.now()
     }

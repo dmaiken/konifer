@@ -40,7 +40,7 @@ object VipsPipelines {
             add(PixelDataType)
         }.build()
 
-    val tensorProcessingPipeline =
+    val modelProcessingPipeline =
         vipsPipeline {
             add(CropFirstPage)
             add(AutoRotate)
@@ -48,6 +48,7 @@ object VipsPipelines {
             add(Resize)
             add(TransformColorSpace)
             add(ForceRgbBands)
+            add(StripMetadata)
         }.build()
 
     /**

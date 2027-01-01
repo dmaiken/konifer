@@ -6,7 +6,7 @@ import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.infrastructure.work.EvaluateRuleDefinitionsWorkItem
 import io.konifer.infrastructure.work.WorkItem
-import kotlinx.coroutines.CompletableDeferred
+import io.konifer.infrastructure.work.submit
 import kotlinx.coroutines.channels.Channel
 import java.nio.file.Path
 
@@ -17,18 +17,12 @@ class ChannelRuleEvaluationProcessor(
         sourceFormat: ImageFormat,
         source: Path,
         ruleDefinitions: List<RuleDefinition>,
-    ): CompletableDeferred<RuleDefinitionsEvaluationResult> {
-        val deferred = CompletableDeferred<RuleDefinitionsEvaluationResult>()
-
-        highPriorityChannel.send(
+    ): RuleDefinitionsEvaluationResult =
+        highPriorityChannel.submit(
             EvaluateRuleDefinitionsWorkItem(
                 sourceFormat = sourceFormat,
                 source = source,
                 ruleDefinitions = ruleDefinitions,
-                deferredResult = deferred,
             ),
         )
-
-        return deferred
-    }
 }

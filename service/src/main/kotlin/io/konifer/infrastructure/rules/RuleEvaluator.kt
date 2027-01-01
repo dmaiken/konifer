@@ -2,11 +2,12 @@ package io.konifer.infrastructure.rules
 
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
-import io.konifer.infrastructure.vips.processor.ImageTensor
+import io.konifer.infrastructure.vips.processor.ModelTransformedInput
 
-interface RuleEvaluator {
+/** Evaluates a batch of rule definitions for a single model. */
+interface RuleEvaluator<T : ModelTransformedInput> {
     suspend fun evaluate(
         ruleDefinitions: List<RuleDefinition>,
-        tensor: ImageTensor,
+        subject: T,
     ): RuleDefinitionsEvaluationResult
 }

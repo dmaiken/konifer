@@ -1,6 +1,7 @@
 name: Build and Package Konifer
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main" ]
     paths-ignore:
@@ -37,7 +38,7 @@ on:
       - ".github/workflows/performance.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: true
 
 env:
@@ -362,7 +363,7 @@ jobs:
       runner: ${{ matrix.runner }}
       arch: ${{ matrix.arch }}
       image-tag: ghcr.io/${{ github.repository }}:${{ github.sha }}-${{ matrix.arch }}
-      image-artifact-name: ${{ github.event_name == 'pull_request' && format('konifer-{0}-image', matrix.arch) || '' }}
+      image-artifact-name: ${{ github.event_name != 'push' && format('konifer-{0}-image', matrix.arch) || '' }}
       sbom-file-name: ${{ github.event.repository.name }}-${{ github.sha }}-linux-${{ matrix.arch }}.spdx.json
       attest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
@@ -391,23 +392,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Restore SigLIP2 Model Cache
-        id: siglip2-cache
-        uses: actions/cache@v6
+      - name: Prepare SigLIP2 Models
+        uses: ./.github/actions/prepare-siglip2
         with:
-          path: models/siglip2-base-patch16-224
-          key: siglip2-base-patch16-224-${{ env.SIGLIP2_MODEL_REVISION }}
-
-      - name: Download SigLIP2 Models
-        if: steps.siglip2-cache.outputs.cache-hit != 'true'
-        run: bash scripts/download-siglip2-models.sh --revision "$SIGLIP2_MODEL_REVISION"
-
-      - name: Verify SigLIP2 Models
-        run: |
-          test -s models/siglip2-base-patch16-224/vision_model.onnx
-          test -s models/siglip2-base-patch16-224/text_model.onnx
-          test -s models/siglip2-base-patch16-224/tokenizer.json
-          du -sh models/siglip2-base-patch16-224
+          revision: ${{ env.SIGLIP2_MODEL_REVISION }}
 
       - name: Download Image Artifact
         uses: actions/download-artifact@v8
@@ -422,6 +410,40 @@ jobs:
         # The Docker image is an external test input that Gradle cannot fingerprint.
         # Force execution so a cached result is never reused for a newly built image.
         run: ./gradlew :integration-test:cleanTest :integration-test:integrationTest --rerun-tasks -x detekt -x ktlintCheck
+
+  live-openai-integration-test:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    needs: [ base-pins, docker-build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: openai-live
+    container:
+      image: ${{ needs.base-pins.outputs.ci-image }}
+      credentials:
+        username: ${{ github.repository_owner }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare SigLIP2 Models
+        uses: ./.github/actions/prepare-siglip2
+        with:
+          revision: ${{ env.SIGLIP2_MODEL_REVISION }}
+
+      - name: Download Konifer Image Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: konifer-amd64-image
+          path: /tmp
+
+      - name: Load Konifer Docker Image
+        run: docker load --input /tmp/konifer-image-amd64.tar
+
+      - name: Run Live Decisions API Tests
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: ./gradlew :integration-test:liveOpenAiIntegrationTest -x detekt -x ktlintCheck
 
   container-scan:
     needs: docker-build

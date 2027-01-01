@@ -6,10 +6,12 @@ import io.konifer.domain.asset.AssetLabels
 import io.konifer.domain.image.ColorSpace
 import io.konifer.domain.ports.TransformationDataContainer
 import io.konifer.domain.rules.EvaluationScore
+import io.konifer.domain.rules.LocalRuleModel
 import io.konifer.domain.rules.RuleDefinition
 import io.konifer.domain.rules.RuleDefinitionThreshold
 import io.konifer.domain.rules.RuleDefinitionsEvaluationResult
 import io.konifer.domain.rules.RuleEvaluationResult
+import io.konifer.domain.rules.RuleModel
 import io.konifer.domain.rules.RuleName
 import io.konifer.domain.rules.RulePrompt
 import io.konifer.domain.rules.UploadRuleDecision
@@ -446,6 +448,7 @@ class WorkItemConsumerTest {
 
         private fun ruleDefinition(): RuleDefinition =
             RuleDefinition(
+                model = RuleModel.Local(LocalRuleModel.SIGLIP2_BASE_PATCH16_224),
                 name = RuleName("contains-tree"),
                 prompts = listOf(RulePrompt("contains a tree")),
                 threshold = RuleDefinitionThreshold(0.8),

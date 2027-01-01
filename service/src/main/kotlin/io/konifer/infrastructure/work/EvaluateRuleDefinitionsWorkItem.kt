@@ -10,5 +10,6 @@ data class EvaluateRuleDefinitionsWorkItem(
     val sourceFormat: ImageFormat,
     val source: Path,
     val ruleDefinitions: List<RuleDefinition>,
-    override val deferredResult: CompletableDeferred<RuleDefinitionsEvaluationResult>,
-) : WorkItem<RuleDefinitionsEvaluationResult>
+    override val deferredResult: CompletableDeferred<RuleDefinitionsEvaluationResult> = CompletableDeferred(),
+    override val lifecycle: RequestWorkLifecycle = RequestWorkLifecycle(),
+) : RequestWorkItem<RuleDefinitionsEvaluationResult>

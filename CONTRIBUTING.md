@@ -32,6 +32,17 @@ runs reuse it.
 | `./gradlew generateLicenseReport` | Generate the OSS license report                                      |
 | `./scripts/scan-image.sh`         | Scan the local `latest` image with Trivy                             |
 
+## Testing against live Decisions API
+
+To run integration tests that hit the OpenAI Decisions API, you must have an OPENAI_API_KEY environment variable configured
+with appropriate limits to access the Decisions API. To run these tests:
+
+```bash
+./gradlew buildKoniferDockerImage :integration-test:liveOpenAiIntegrationTest
+```
+
+## Updating DB Schema
+
 If you change the database schema or update JOOQ, run `./gradlew generateJooq`. The generator starts a PostgreSQL
 testcontainer, applies migrations, runs JOOQ against the resulting schema, and writes generated code into the
 `jooq-generated` module.

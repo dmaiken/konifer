@@ -2,21 +2,24 @@ package io.konifer.infrastructure.vips.processor
 
 import app.photofox.vipsffm.VImage
 import app.photofox.vipsffm.Vips
+import app.photofox.vipsffm.VipsOption
 import app.photofox.vipsffm.enums.VipsBandFormat
 import io.konifer.common.image.ImageFormat
-import io.konifer.domain.transformation.Transformation
-import io.konifer.infrastructure.variant.TensorTransformation
+import io.konifer.infrastructure.variant.ModelFormat
+import io.konifer.infrastructure.variant.ModelTransformation
 import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_BANDS
+import io.konifer.infrastructure.vips.VipsOptionNames.OPTION_KEEP
 import io.konifer.infrastructure.vips.decode.VipsThumbnailDecoder
+import io.konifer.infrastructure.vips.encode.constructEncoderOptions
 import io.konifer.infrastructure.vips.format
-import io.konifer.infrastructure.vips.pipeline.VipsPipelines.tensorProcessingPipeline
+import io.konifer.infrastructure.vips.pipeline.VipsPipelines.modelProcessingPipeline
 import java.lang.foreign.Arena
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.file.Path
 
-class VipsTensorProcessor {
+class VipsModelProcessor {
     init {
         // Not necessary since this will be a long-running service
         Vips.disableOperationCache()
@@ -26,17 +29,18 @@ class VipsTensorProcessor {
         const val RGB_BANDS = 3
         const val BYTE_MASK = 0xff
         const val SIGLIP2_SCALE = 127.5f
+        const val VIPS_FOREIGN_KEEP_NONE = 0
     }
 
     fun process(
         arena: Arena,
         sourceFile: Path,
         sourceFormat: ImageFormat,
-        tensorTransformation: TensorTransformation,
-    ): ImageTensor {
+        modelTransformation: ModelTransformation,
+    ): ModelTransformedInput {
         // Note: You cannot use coroutines in here unless we change up the way the arena is defined
         // FFM requires that only one thread access the native memory arena
-        val transformation = tensorTransformation.toTransformation()
+        val transformation = modelTransformation.transformation
         val source =
             VipsThumbnailDecoder.decode(
                 arena = arena,
@@ -44,12 +48,32 @@ class VipsTensorProcessor {
                 sourceFormat = sourceFormat,
                 sourceFile = sourceFile,
             )
-        val result = tensorProcessingPipeline.run(arena, source, transformation)
+        val result = modelProcessingPipeline.run(arena, source, transformation)
 
-        return ImageTensor(
-            values = normalizePixels(result.processed),
-            shape = tensorTransformation.tensorLayout,
-        )
+        return when (val modelFormat = modelTransformation.modelFormat) {
+            is ModelFormat.Encoded -> {
+                val options =
+                    constructEncoderOptions(modelFormat.format, transformation.quality.value) +
+                        VipsOption.Int(OPTION_KEEP, VIPS_FOREIGN_KEEP_NONE)
+                val encoded =
+                    when (modelFormat.format) {
+                        ImageFormat.JPEG -> result.processed.jpegsaveBuffer(*options)
+                        ImageFormat.WEBP -> result.processed.webpsaveBuffer(*options)
+                        ImageFormat.PNG -> result.processed.pngsaveBuffer(*options)
+                        else -> error("Unsupported model image format: ${modelFormat.format}")
+                    }
+                ModelTransformedInput.Encoded(bytes = encoded.bytes, format = modelFormat.format)
+            }
+
+            is ModelFormat.Tensor -> {
+                ModelTransformedInput.Tensor(
+                    ImageTensor(
+                        values = normalizePixels(result.processed),
+                        shape = modelFormat.layout,
+                    ),
+                )
+            }
+        }
     }
 
     private fun normalizePixels(output: VImage): FloatBuffer {
@@ -97,14 +121,4 @@ class VipsTensorProcessor {
     }
 
     private fun normalizeChannel(value: Int): Float = (value / SIGLIP2_SCALE) - 1.0f
-
-    private fun TensorTransformation.toTransformation(): Transformation =
-        Transformation(
-            height = height,
-            width = width,
-            fit = fit,
-            gravity = gravity,
-            colorSpace = colorSpace,
-            format = ImageFormat.PNG, // Ignored for tensor processing
-        )
 }

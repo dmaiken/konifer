@@ -31,6 +31,7 @@ class UploadRulesTest : BaseFunctionalTest() {
         handle =
             testInMemoryHandle(
                 """
+                variant-profiles.thumb { width = 64 }
                 rule-definitions {
                     joshua-tree {
                         prompts = [
@@ -85,6 +86,7 @@ class UploadRulesTest : BaseFunctionalTest() {
                     }
                   }
                   "/reject/**" {
+                    transform.eager-variants = [thumb]
                     upload-ruleset {
                       default = accept
                       reject-rules = [
@@ -175,7 +177,7 @@ class UploadRulesTest : BaseFunctionalTest() {
     @MethodSource("io.konifer.ImageTestSources#supportedInputSources")
     fun `accept rule allows matching images in every format`(format: ImageFormat) =
         handle.test {
-            val (image, attributes) =
+            val (bytes, attributes) =
                 ImageFactory.testImage(
                     type = TestImageType.JOSHUA_TREE,
                     format = format,
@@ -183,7 +185,7 @@ class UploadRulesTest : BaseFunctionalTest() {
             konifer()
                 .storeAsset(
                     path = "accept/${format.format}",
-                    bytes = image,
+                    bytes = bytes,
                     format = attributes.format,
                     request = StoreAssetRequest(),
                 ).shouldBeSuccessful()
@@ -193,7 +195,7 @@ class UploadRulesTest : BaseFunctionalTest() {
     @MethodSource("io.konifer.ImageTestSources#supportsPagedSource")
     fun `accept rule allows matching images in every multipage format`(format: ImageFormat) =
         handle.test {
-            val (image, attributes) =
+            val (bytes, attributes) =
                 ImageFactory.testImage(
                     type = TestImageType.KERMIT,
                     format = format,
@@ -201,7 +203,7 @@ class UploadRulesTest : BaseFunctionalTest() {
             konifer()
                 .storeAsset(
                     path = "kermit-accept/${format.format}",
-                    bytes = image,
+                    bytes = bytes,
                     format = attributes.format,
                     request = StoreAssetRequest(),
                 ).shouldBeSuccessful()
@@ -211,7 +213,7 @@ class UploadRulesTest : BaseFunctionalTest() {
     @MethodSource("io.konifer.ImageTestSources#supportsPagedSource")
     fun `can accept and preprocess multi-page image`(format: ImageFormat) =
         handle.test {
-            val (image, attributes) =
+            val (bytes, attributes) =
                 ImageFactory.testImage(
                     type = TestImageType.KERMIT,
                     format = format,
@@ -220,7 +222,7 @@ class UploadRulesTest : BaseFunctionalTest() {
                 konifer()
                     .storeAsset(
                         path = "kermit-accept/with-preprocessing/${format.format}",
-                        bytes = image,
+                        bytes = bytes,
                         format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldBeSuccessful()
@@ -239,80 +241,80 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `accept rule rejects images that do not match`() =
         handle.test {
-            val (moonImage, moonAttributes) = ImageFactory.testImage(type = TestImageType.MOON, format = ImageFormat.PNG)
-            val error =
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.MOON, format = ImageFormat.PNG)
+            (val message, val code) =
                 konifer()
                     .storeAsset(
                         path = "accept/moon",
-                        bytes = moonImage,
-                        format = moonAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldHaveHttpError(400)
 
-            error.code shouldBe ErrorCode.ASSET_REJECTED
-            error.message shouldBe "Asset rejected by upload rules"
+            code shouldBe ErrorCode.ASSET_REJECTED
+            message shouldBe "Asset rejected by upload rules"
         }
 
     @Test
     fun `reject rule rejects matching images`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            val error =
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            (val message, val code) =
                 konifer()
                     .storeAsset(
                         path = "reject/joshua-tree",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldHaveHttpError(400)
 
-            error.code shouldBe ErrorCode.ASSET_REJECTED
-            error.message shouldBe "No images of Joshua trees!"
+            code shouldBe ErrorCode.ASSET_REJECTED
+            message shouldBe "No images of Joshua trees!"
         }
 
     @Test
     fun `multiple reject rules return all violation responses`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            val error =
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            (val message, val code) =
                 konifer()
                     .storeAsset(
                         path = "multiple-reject/joshua-tree",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldHaveHttpError(400)
 
-            error.code shouldBe ErrorCode.ASSET_REJECTED
-            error.message shouldBe "No images of Joshua trees!; This better not be a Joshua tree!"
+            code shouldBe ErrorCode.ASSET_REJECTED
+            message shouldBe "No images of Joshua trees!; This better not be a Joshua tree!"
         }
 
     @Test
     fun `default reject with no rules rejects everything`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
-            val error =
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            (val message, val code) =
                 konifer()
                     .storeAsset(
                         path = "reject-all/joshua-tree",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldHaveHttpError(400)
 
-            error.code shouldBe ErrorCode.ASSET_REJECTED
-            error.message shouldBe "Asset rejected by upload rules"
+            code shouldBe ErrorCode.ASSET_REJECTED
+            message shouldBe "Asset rejected by upload rules"
         }
 
     @Test
     fun `default accept with no rules accepts everything`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
             konifer()
                 .storeAsset(
                     path = "accept-all/joshua-tree",
-                    bytes = joshuaTreeImage,
-                    format = joshuaTreeAttributes.format,
+                    bytes = bytes,
+                    format = attributes.format,
                     request = StoreAssetRequest(),
                 ).shouldBeSuccessful()
         }
@@ -320,13 +322,13 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `label rules apply labels when rule is matched`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
             val response =
                 konifer()
                     .storeAsset(
                         path = "joshua-tree-label/joshua-tree",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldBeSuccessful()
 
@@ -336,13 +338,13 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `label rules apply labels when rule is matched during preprocessing`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
             val response =
                 konifer()
                     .storeAsset(
                         path = "joshua-tree-label/with-preprocessing/joshua-tree",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request = StoreAssetRequest(),
                     ).shouldBeSuccessful()
 
@@ -355,13 +357,13 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `label rules are merged with request labels when rule is matched`() =
         handle.test {
-            val (joshuaTreeImage, joshuaTreeAttributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.JOSHUA_TREE)
             val response =
                 konifer()
                     .storeAsset(
                         path = "joshua-tree-label/joshua-tree-with-request-labels",
-                        bytes = joshuaTreeImage,
-                        format = joshuaTreeAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request =
                             StoreAssetRequest(
                                 labels =
@@ -383,13 +385,13 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `if only rules align with default then labels are not applied if rule not matched`() =
         handle.test {
-            val (kermitImage, kermitAttributes) = ImageFactory.testImage(type = TestImageType.KERMIT, format = ImageFormat.WEBP)
+            val (bytes, attributes) = ImageFactory.testImage(type = TestImageType.KERMIT, format = ImageFormat.WEBP)
             val response =
                 konifer()
                     .storeAsset(
                         path = "joshua-tree-label-default-accept-with-accept-rules",
-                        bytes = kermitImage,
-                        format = kermitAttributes.format,
+                        bytes = bytes,
+                        format = attributes.format,
                         request =
                             StoreAssetRequest(),
                     ).shouldBeSuccessful()
@@ -403,12 +405,12 @@ class UploadRulesTest : BaseFunctionalTest() {
     @Test
     fun `rule evaluation API is still disabled unless explicitly enabled`() =
         handle.test {
-            val (image, attributes) = ImageFactory.testImage()
+            val (bytes, attributes) = ImageFactory.testImage()
 
             konifer()
                 .evaluateRules(
                     format = attributes.format,
-                    bytes = image,
+                    bytes = bytes,
                     request =
                         EvaluateRuleDefinitionsRequest(
                             definitions =
